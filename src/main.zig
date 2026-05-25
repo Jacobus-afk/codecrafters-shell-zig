@@ -8,10 +8,11 @@ pub fn main(init: std.process.Init) !void {
     // Suppress unused local constant error. Feel free to remove the line below.
     try stdout.interface.print("", .{});
 
-    // TODO: Uncomment the code below to pass the first stage
-    try stdout.interface.print("$ ", .{});
+    while (true) {
+        try stdout.interface.print("$ ", .{});
 
-    const command = try stdin.interface.takeDelimiter('\n');
+        const command = try stdin.interface.takeDelimiter('\n');
 
-    try stdout.interface.print("{s}: command not found\n", .{command.?});
+        try stdout.interface.print("{s}: command not found\n", .{command.?});
+    }
 }
