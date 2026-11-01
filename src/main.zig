@@ -1,31 +1,43 @@
 const std = @import("std");
 
-const LoopControls = enum { brk, cont, nop };
+const LoopControls = enum { exit, handled, unknown };
 
 const Commands = enum { exit, echo, type };
 
+const CommandState = struct {
+    loop_control: LoopControls,
+    message: ?[]const u8 = null,
+};
+
 pub fn main(init: std.process.Init) !void {
     var stdin_buffer: [4096]u8 = undefined;
+    var message_buffer: [256]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(init.io, &.{});
     var stdin = std.Io.File.stdin().readerStreaming(init.io, &stdin_buffer);
+    var msg_writer: std.Io.Writer = .fixed(&message_buffer);
 
     // Suppress unused local constant error. Feel free to remove the line below.
-    try stdout.interface.print("", .{});
+    // try stdout.interface.print("", .{});
 
     while (true) {
         try stdout.interface.print("$ ", .{});
 
-        const command = try stdin.interface.takeDelimiter('\n');
+        const command = try stdin.interface.takeDelimiter('\n') orelse break;
 
-        const loopControl = try parseCommand(command, &stdout);
+        const command_state = try parseCommand(command, &msg_writer);
 
-        switch (loopControl) {
-            .brk => break,
-            .cont => continue,
-            .nop => {},
+        if (command_state.message) |message| {
+            try stdout.interface.print("{s}", .{message});
+        }
+        msg_writer.end = 0;
+
+        switch (command_state.loop_control) {
+            .exit => break,
+            .handled => continue,
+            .unknown => {},
         }
 
-       // if (std.mem.eql(u8, command.?, "exit")) {
+        // if (std.mem.eql(u8, command.?, "exit")) {
         //     break;
         // }
         //
@@ -34,40 +46,50 @@ pub fn main(init: std.process.Init) !void {
         //     continue;
         // }
 
-        try stdout.interface.print("{s}: command not found\n", .{command.?});
+        try stdout.interface.print("{s}: command not found\n", .{command});
     }
 }
 
-pub fn parseCommand(command: ?[]u8, stdout: *std.Io.File.Writer) !LoopControls {
-    var it = std.mem.tokenizeScalar(u8, command.?, ' ');
+pub fn parseCommand(command: []u8, msg_writer: *std.Io.Writer) !CommandState {
+    var it = std.mem.tokenizeScalar(u8, command, ' ');
 
-    const cmdString = it.next().?;
+    const cmdString = it.next() orelse return CommandState{ .loop_control = .handled };
 
     const args = it.rest();
 
-    const cmd = std.meta.stringToEnum(Commands, cmdString) orelse return LoopControls.nop;
+    const cmd = std.meta.stringToEnum(Commands, cmdString) orelse return CommandState{ .loop_control = .unknown };
 
     switch (cmd) {
-        .exit => return LoopControls.brk,
-        .echo => return echo_cmd(args, stdout),
-        .type => return type_cmd(args, stdout),
+        .exit => return CommandState{ .loop_control = .exit },
+        .echo => return echoCmd(args, msg_writer),
+        .type => return typeCmd(args, msg_writer),
     }
-
 }
 
-pub fn echo_cmd(args: []const u8, stdout: *std.Io.File.Writer) !LoopControls {
-    try stdout.interface.print("{s}\n", .{args});
-    return LoopControls.cont;
+pub fn echoCmd(args: []const u8, msg_writer: *std.Io.Writer) !CommandState {
+    const message = try make_message(msg_writer, "{s}\n", .{args});
+    return CommandState{
+        .loop_control = .handled,
+        .message = message,
+    };
 }
 
-pub fn type_cmd(args: []const u8, stdout: *std.Io.File.Writer) !LoopControls {
+pub fn typeCmd(args: []const u8, msg_writer: *std.Io.Writer) !CommandState {
     const cmd = std.meta.stringToEnum(Commands, args);
+    var message: []const u8 = undefined;
 
     if (cmd != null) {
-        try stdout.interface.print("{s} is a shell builtin\n", .{args});
-
+        message = try make_message(msg_writer, "{s} is a shell builtin\n", .{args});
     } else {
-        try stdout.interface.print("{s}: not found\n", .{args});
+        message = try make_message(msg_writer, "{s}: not found\n", .{args});
     }
-    return LoopControls.cont;
+    return CommandState{
+        .loop_control = .handled,
+        .message = message,
+    };
+}
+
+pub fn make_message(msg_writer: *std.Io.Writer, comptime fmt: []const u8, args: anytype) ![]const u8 {
+    try msg_writer.print(fmt, args);
+    return msg_writer.buffered();
 }
