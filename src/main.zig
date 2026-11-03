@@ -14,10 +14,6 @@ const CommandContext = struct {
     stdin: *std.Io.Reader,
     gpa: std.mem.Allocator,
     io: std.Io,
-
-    // pub fn print(self: CommandContext, fmt: []const u8, args: anytype) void {
-    //     self.stdout.interface.print(fmt, args);
-    // }
 };
 
 const Executable = struct {
@@ -32,14 +28,11 @@ const Executable = struct {
 
 pub fn main(init: std.process.Init) !void {
     var stdin_buffer: [4096]u8 = undefined;
-    // var message_buffer: [256]u8 = undefined;
-    //
     var stdout_file_writer = std.Io.File.stdout().writer(init.io, &.{});
     var stderr_file_writer = std.Io.File.stderr().writer(init.io, &.{});
     var stdin_reader = std.Io.File.stdin().readerStreaming(init.io, &stdin_buffer);
-    // var msg_writer: std.Io.Writer = .fixed(&message_buffer);
 
-    var ctx : CommandContext = .{
+    var ctx: CommandContext = .{
         .stdout = &stdout_file_writer.interface,
         .stderr = &stderr_file_writer.interface,
         .stdin = &stdin_reader.interface,
@@ -47,12 +40,7 @@ pub fn main(init: std.process.Init) !void {
         .io = init.io,
     };
 
-    // const io = init.io;
-    // const gpa = init.gpa;
-
     const path = init.environ_map.get("PATH") orelse "";
-
-    // try stdout.interface.print("{s}", .{path});
 
     while (true) {
         try ctx.stdout.print("$ ", .{});
@@ -60,11 +48,6 @@ pub fn main(init: std.process.Init) !void {
         const command = try ctx.stdin.takeDelimiter('\n') orelse break;
 
         const command_state = try parseCommand(&ctx, path, command);
-
-        // if (command_state.message) |message| {
-        //     try ctx.stdout.print("{s}", .{message});
-        // }
-        // msg_writer.end = 0;
 
         switch (command_state.loop_control) {
             .exit => break,
@@ -118,7 +101,7 @@ pub fn typeCmd(
     } else {
         if (try findExecutable(ctx, path, target)) |exe| {
             defer exe.deinit();
-            try ctx.stdout.print( "{s} is {s}\n", .{ exe.name, exe.path });
+            try ctx.stdout.print("{s} is {s}\n", .{ exe.name, exe.path });
         } else {
             try ctx.stdout.print("{s}: not found\n", .{target});
         }
@@ -133,16 +116,11 @@ pub fn findExecutable(
     path: []const u8,
     target: []const u8,
 ) !?Executable {
-    // std.debug.print("{s} {s}", .{path, args});
-
-    // var iter_path = std.mem.tokenizeScalar(u8, path, ':');
     var iter_path = std.mem.splitScalar(u8, path, ':');
     while (iter_path.next()) |dir_path| {
         const cmd_path = try std.fs.path.join(ctx.gpa, &.{ dir_path, target });
         var owned = true;
         defer if (owned) ctx.gpa.free(cmd_path);
-        // const cmd_path = std.mem.concat(gpa, u8, &.{path_entry, args}) catch continue;
-        // std.debug.print("cmd_path: {s}", .{cmd_path});
 
         std.Io.Dir.accessAbsolute(ctx.io, cmd_path, .{}) catch continue;
 
@@ -161,8 +139,3 @@ pub fn findExecutable(
     }
     return null;
 }
-
-// pub fn makeMessage(msg_writer: *std.Io.Writer, comptime fmt: []const u8, args: anytype) ![]const u8 {
-//     try msg_writer.print(fmt, args);
-//     return msg_writer.buffered();
-// }
