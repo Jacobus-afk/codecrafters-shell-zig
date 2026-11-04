@@ -1,19 +1,70 @@
 const std = @import("std");
 
-const LoopControls = enum { exit, handled, unknown };
+const LoopControls = enum { exit, handled, notfound, unknown };
 
-const Commands = enum { exit, echo, type };
+const BuiltinCommands = enum { exit, echo, type, unknown };
 
-const CommandState = struct {
-    loop_control: LoopControls,
+const CommandType = enum { builtin, executable, notfound, empty, unknown };
+
+const Loop = struct {
+    control: LoopControls,
 };
 
-const CommandContext = struct {
+const SystemContext = struct {
     stdout: *std.Io.Writer,
     stderr: *std.Io.Writer,
     stdin: *std.Io.Reader,
-    gpa: std.mem.Allocator,
+    allocator: std.mem.Allocator,
     io: std.Io,
+};
+
+const CommandContext = struct {
+    ctx: *SystemContext,
+    cmd_string: []const u8 = "",
+    args_string: []const u8 = "",
+    args: std.ArrayList([]const u8) = .empty,
+    cmd_type: CommandType = .unknown,
+    executable: ?Executable = null,
+    builtin: BuiltinCommands = .unknown,
+
+    pub fn parseCommand(
+        self: *CommandContext,
+        path: []const u8,
+        command: []const u8,
+    ) !void {
+        var it = std.mem.tokenizeScalar(u8, command, ' ');
+
+        self.cmd_string = it.next() orelse {
+            self.cmd_type = .empty;
+            return;
+        };
+
+        self.args_string = it.rest();
+
+        while (it.next()) |arg| {
+            try self.args.append(self.ctx.allocator, arg);
+        }
+
+        if (std.meta.stringToEnum(BuiltinCommands, self.cmd_string)) |cmd_enum| {
+            self.cmd_type = .builtin;
+            self.builtin = cmd_enum;
+            return;
+        }
+        if (try findExecutable(self.ctx, path, self.cmd_string)) |exe| {
+            self.cmd_type = .executable;
+            self.executable = exe;
+            return;
+        }
+
+        self.cmd_type = .notfound;
+    }
+
+    pub fn deinit(self: *CommandContext) void {
+        self.args.deinit(self.ctx.allocator);
+        if (self.executable) |*exe| {
+            exe.deinit();
+        }
+    }
 };
 
 const Executable = struct {
@@ -32,11 +83,11 @@ pub fn main(init: std.process.Init) !void {
     var stderr_file_writer = std.Io.File.stderr().writer(init.io, &.{});
     var stdin_reader = std.Io.File.stdin().readerStreaming(init.io, &stdin_buffer);
 
-    var ctx: CommandContext = .{
+    var ctx: SystemContext = .{
         .stdout = &stdout_file_writer.interface,
         .stderr = &stderr_file_writer.interface,
         .stdin = &stdin_reader.interface,
-        .gpa = init.gpa,
+        .allocator = init.gpa,
         .io = init.io,
     };
 
@@ -47,54 +98,89 @@ pub fn main(init: std.process.Init) !void {
 
         const command = try ctx.stdin.takeDelimiter('\n') orelse break;
 
-        const command_state = try parseCommand(&ctx, path, command);
+        var command_ctx = CommandContext{ .ctx = &ctx };
+        defer command_ctx.deinit();
+        try command_ctx.parseCommand(path, command);
 
-        switch (command_state.loop_control) {
+        const loop = try executeCommand(&command_ctx, path);
+
+        switch (loop.control) {
             .exit => break,
             .handled => continue,
-            .unknown => {},
+            .notfound => {
+                try ctx.stdout.print("{s}: command not found\n", .{command});
+            },
+            else => {
+                try ctx.stderr.print("{s}: unknown state. shouldnt get here\n", .{command});
+            },
         }
-
-        try ctx.stdout.print("{s}: command not found\n", .{command});
     }
 }
 
-pub fn parseCommand(
-    ctx: *CommandContext,
+pub fn executeCommand(
+    command_ctx: *CommandContext,
     path: []const u8,
-    command: []u8,
-) !CommandState {
-    var it = std.mem.tokenizeScalar(u8, command, ' ');
-
-    const cmdString = it.next() orelse return CommandState{ .loop_control = .handled };
-
-    const args = it.rest();
-
-    const cmd = std.meta.stringToEnum(Commands, cmdString) orelse return CommandState{ .loop_control = .unknown };
-
-    switch (cmd) {
-        .exit => return CommandState{ .loop_control = .exit },
-        .echo => return echoCmd(ctx, args),
-        .type => return typeCmd(ctx, path, args),
+) !Loop {
+    switch (command_ctx.cmd_type) {
+        .empty => return Loop{ .control = .handled },
+        .builtin => {
+            switch (command_ctx.builtin) {
+                .exit => return Loop{ .control = .exit },
+                .echo => return echoCmd(command_ctx.ctx, command_ctx.args_string),
+                .type => return typeCmd(command_ctx.ctx, path, command_ctx.args_string),
+                else => return Loop{ .control = .unknown },
+            }
+        },
+        .executable => return runExecutable(command_ctx),
+        .notfound => return Loop{ .control = .notfound },
+        else => return Loop{ .control = .unknown },
     }
+}
+
+pub fn runExecutable(command_ctx: *CommandContext) !Loop {
+    var args = try command_ctx.args.clone(command_ctx.ctx.allocator);
+    const i: usize = 0;
+    if (command_ctx.executable) |exe| {
+        // to do this without ArrayList
+        //
+        // const args = [][]const u8{"-la", "/tmp"};
+        // const command = []const u8{"ls"};
+        // const argv = try allocator.alloc([]const u8, args.len + 1);
+        // defer allocator.free(argv);
+        // argv[0] = command;
+        // @memcpy(argv[1..], args.items);
+
+        try args.insert(command_ctx.ctx.allocator, i, exe.name);
+
+        const result = try std.process.run(command_ctx.ctx.allocator, command_ctx.ctx.io, .{
+            .argv = args.items,
+        });
+        defer command_ctx.ctx.allocator.free(result.stdout);
+        defer command_ctx.ctx.allocator.free(result.stderr);
+
+        try command_ctx.ctx.stdout.print("{s}", .{result.stdout});
+        return Loop{ .control = .handled };
+    }
+
+    return Loop{ .control = .unknown };
 }
 
 pub fn echoCmd(
-    ctx: *CommandContext,
+    ctx: *SystemContext,
     args: []const u8,
-) !CommandState {
+) !Loop {
     try ctx.stdout.print("{s}\n", .{args});
-    return CommandState{
-        .loop_control = .handled,
+    return Loop{
+        .control = .handled,
     };
 }
 
 pub fn typeCmd(
-    ctx: *CommandContext,
+    ctx: *SystemContext,
     path: []const u8,
     target: []const u8,
-) !CommandState {
-    const cmd = std.meta.stringToEnum(Commands, target);
+) !Loop {
+    const cmd = std.meta.stringToEnum(BuiltinCommands, target);
 
     if (cmd != null) {
         try ctx.stdout.print("{s} is a shell builtin\n", .{target});
@@ -106,21 +192,21 @@ pub fn typeCmd(
             try ctx.stdout.print("{s}: not found\n", .{target});
         }
     }
-    return CommandState{
-        .loop_control = .handled,
+    return Loop{
+        .control = .handled,
     };
 }
 
 pub fn findExecutable(
-    ctx: *CommandContext,
+    ctx: *SystemContext,
     path: []const u8,
     target: []const u8,
 ) !?Executable {
-    var iter_path = std.mem.splitScalar(u8, path, ':');
+    var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
     while (iter_path.next()) |dir_path| {
-        const cmd_path = try std.fs.path.join(ctx.gpa, &.{ dir_path, target });
+        const cmd_path = try std.fs.path.join(ctx.allocator, &.{ dir_path, target });
         var owned = true;
-        defer if (owned) ctx.gpa.free(cmd_path);
+        defer if (owned) ctx.allocator.free(cmd_path);
 
         std.Io.Dir.accessAbsolute(ctx.io, cmd_path, .{}) catch continue;
 
@@ -131,7 +217,7 @@ pub fn findExecutable(
         if (file_stats.kind == .file and (@backingInt(file_stats.permissions) & 0o111) != 0) {
             owned = false;
             return .{
-                .gpa = ctx.gpa,
+                .gpa = ctx.allocator,
                 .name = target,
                 .path = cmd_path,
             };
