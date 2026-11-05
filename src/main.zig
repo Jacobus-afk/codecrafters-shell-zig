@@ -2,7 +2,7 @@ const std = @import("std");
 
 const LoopControls = enum { exit, handled, notfound, unknown };
 
-const BuiltinCommands = enum { exit, echo, type, unknown };
+const BuiltinCommands = enum { exit, echo, type, pwd, unknown };
 
 const CommandType = enum { builtin, executable, notfound, empty, unknown };
 
@@ -128,6 +128,7 @@ pub fn executeCommand(
                 .exit => return Loop{ .control = .exit },
                 .echo => return echoCmd(command_ctx.ctx, command_ctx.args_string),
                 .type => return typeCmd(command_ctx.ctx, path, command_ctx.args_string),
+                .pwd => return pwdCmd(command_ctx.ctx),
                 else => return Loop{ .control = .unknown },
             }
         },
@@ -139,6 +140,7 @@ pub fn executeCommand(
 
 pub fn runExecutable(command_ctx: *CommandContext) !Loop {
     var args = try command_ctx.args.clone(command_ctx.ctx.allocator);
+    defer args.deinit(command_ctx.ctx.allocator);
     const i: usize = 0;
     if (command_ctx.executable) |exe| {
         // to do this without ArrayList
@@ -163,6 +165,27 @@ pub fn runExecutable(command_ctx: *CommandContext) !Loop {
     }
 
     return Loop{ .control = .unknown };
+}
+
+pub fn pwdCmd(
+    ctx: *SystemContext,
+) !Loop {
+    // so both implementations use the arbitrary max_path_bytes
+    // better would be to dynamically assign space based on the lenght?
+    //
+    // const out_buffer = try ctx.allocator.alloc(u8, std.Io.Dir.max_path_bytes);
+    // defer ctx.allocator.free(out_buffer);
+    // const cwd = std.Io.Dir.cwd();
+    // const len = try cwd.realPath(ctx.io, out_buffer);
+    // try ctx.stdout.print("{s}\n", .{out_buffer[0..len]});
+    const cwd = try std.process.currentPathAlloc(ctx.io, ctx.allocator);
+    defer ctx.allocator.free(cwd);
+    try ctx.stdout.print("{s}\n", .{cwd});
+
+    return Loop{
+        .control = .handled,
+    };
+
 }
 
 pub fn echoCmd(
