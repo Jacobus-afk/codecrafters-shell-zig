@@ -2,7 +2,7 @@ const std = @import("std");
 
 const LoopControls = enum { exit, handled, notfound, unknown };
 
-const BuiltinCommands = enum { exit, echo, type, pwd, unknown };
+const BuiltinCommands = enum { exit, echo, type, pwd, cd, unknown };
 
 const CommandType = enum { builtin, executable, notfound, empty, unknown };
 
@@ -129,6 +129,7 @@ pub fn executeCommand(
                 .echo => return echoCmd(command_ctx.ctx, command_ctx.args_string),
                 .type => return typeCmd(command_ctx.ctx, path, command_ctx.args_string),
                 .pwd => return pwdCmd(command_ctx.ctx),
+                .cd => return cdCmd(command_ctx.ctx, command_ctx.args_string),
                 else => return Loop{ .control = .unknown },
             }
         },
@@ -167,6 +168,16 @@ pub fn runExecutable(command_ctx: *CommandContext) !Loop {
     return Loop{ .control = .unknown };
 }
 
+pub fn cdCmd(
+    ctx: *SystemContext,
+    target: []const u8,
+) !Loop {
+    std.process.setCurrentPath(ctx.io, target) catch {
+        try ctx.stdout.print("cd: {s}: No such file or directory\n", .{target});
+    };
+    return Loop{ .control = .handled };
+}
+
 pub fn pwdCmd(
     ctx: *SystemContext,
 ) !Loop {
@@ -185,7 +196,6 @@ pub fn pwdCmd(
     return Loop{
         .control = .handled,
     };
-
 }
 
 pub fn echoCmd(
