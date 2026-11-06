@@ -16,6 +16,7 @@ const SystemContext = struct {
     stdin: *std.Io.Reader,
     allocator: std.mem.Allocator,
     io: std.Io,
+    env_map: *std.process.Environ.Map,
 };
 
 const CommandContext = struct {
@@ -29,9 +30,10 @@ const CommandContext = struct {
 
     pub fn parseCommand(
         self: *CommandContext,
-        path: []const u8,
+        // path: []const u8,
         command: []const u8,
     ) !void {
+        const path = self.ctx.env_map.get("PATH") orelse "";
         var it = std.mem.tokenizeScalar(u8, command, ' ');
 
         self.cmd_string = it.next() orelse {
@@ -89,9 +91,10 @@ pub fn main(init: std.process.Init) !void {
         .stdin = &stdin_reader.interface,
         .allocator = init.gpa,
         .io = init.io,
+        .env_map = init.environ_map,
     };
 
-    const path = init.environ_map.get("PATH") orelse "";
+    // const path = init.environ_map.get("PATH") orelse "";
 
     while (true) {
         try ctx.stdout.print("$ ", .{});
@@ -100,9 +103,9 @@ pub fn main(init: std.process.Init) !void {
 
         var command_ctx = CommandContext{ .ctx = &ctx };
         defer command_ctx.deinit();
-        try command_ctx.parseCommand(path, command);
+        try command_ctx.parseCommand(command);
 
-        const loop = try executeCommand(&command_ctx, path);
+        const loop = try executeCommand(&command_ctx);
 
         switch (loop.control) {
             .exit => break,
@@ -119,7 +122,7 @@ pub fn main(init: std.process.Init) !void {
 
 pub fn executeCommand(
     command_ctx: *CommandContext,
-    path: []const u8,
+    // path: []const u8,
 ) !Loop {
     switch (command_ctx.cmd_type) {
         .empty => return Loop{ .control = .handled },
@@ -127,7 +130,7 @@ pub fn executeCommand(
             switch (command_ctx.builtin) {
                 .exit => return Loop{ .control = .exit },
                 .echo => return echoCmd(command_ctx.ctx, command_ctx.args_string),
-                .type => return typeCmd(command_ctx.ctx, path, command_ctx.args_string),
+                .type => return typeCmd(command_ctx.ctx, command_ctx.args_string),
                 .pwd => return pwdCmd(command_ctx.ctx),
                 .cd => return cdCmd(command_ctx.ctx, command_ctx.args_string),
                 else => return Loop{ .control = .unknown },
@@ -172,7 +175,14 @@ pub fn cdCmd(
     ctx: *SystemContext,
     target: []const u8,
 ) !Loop {
-    std.process.setCurrentPath(ctx.io, target) catch {
+    const home = ctx.env_map.get("HOME") orelse "~";
+
+    var path = target;
+    if (std.mem.eql(u8, target, "~")) {
+        path = home;
+    }
+
+    std.process.setCurrentPath(ctx.io, path) catch {
         try ctx.stdout.print("cd: {s}: No such file or directory\n", .{target});
     };
     return Loop{ .control = .handled };
@@ -210,9 +220,10 @@ pub fn echoCmd(
 
 pub fn typeCmd(
     ctx: *SystemContext,
-    path: []const u8,
+    // path: []const u8,
     target: []const u8,
 ) !Loop {
+    const path = ctx.env_map.get("PATH") orelse "";
     const cmd = std.meta.stringToEnum(BuiltinCommands, target);
 
     if (cmd != null) {
