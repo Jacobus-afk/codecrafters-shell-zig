@@ -4,6 +4,13 @@ const LoopControls = enum { exit, handled, notfound, unknown };
 
 const BuiltinCommands = enum { exit, echo, type, pwd, cd, unknown };
 
+// const ArgumentState = struct {
+//     const WORD_STARTED: u8 = 0b01;
+//     const LITERAL_VALUE: u8 = 0b10;
+// };
+
+const ArgumentState = enum { word_pending, literal_value, space, available };
+
 const CommandType = enum { builtin, executable, notfound, empty, unknown };
 
 const Loop = struct {
@@ -21,6 +28,7 @@ const SystemContext = struct {
 
 const CommandContext = struct {
     ctx: *SystemContext,
+    arena: std.heap.ArenaAllocator,
     cmd_string: []const u8 = "",
     args_string: []const u8 = "",
     args: std.ArrayList([]const u8) = .empty,
@@ -28,11 +36,24 @@ const CommandContext = struct {
     executable: ?Executable = null,
     builtin: BuiltinCommands = .unknown,
 
+    pub fn init(
+        ctx: *SystemContext,
+    ) CommandContext {
+        const arena = std.heap.ArenaAllocator.init(ctx.allocator);
+
+        return .{
+            .ctx = ctx,
+            .arena = arena,
+        };
+    }
+
     pub fn parseCommand(
         self: *CommandContext,
         // path: []const u8,
         command: []const u8,
     ) !void {
+        const arena_allocator = self.arena.allocator();
+
         const path = self.ctx.env_map.get("PATH") orelse "";
         var it = std.mem.tokenizeScalar(u8, command, ' ');
 
@@ -41,11 +62,177 @@ const CommandContext = struct {
             return;
         };
 
-        self.args_string = it.rest();
+        const full_args_string = it.rest();
+        var parsed_args_with_literals_string = std.ArrayList(u8).empty;
+        var parsed_args_string = std.ArrayList(u8).empty;
 
-        while (it.next()) |arg| {
-            try self.args.append(self.ctx.allocator, arg);
+        var arg_state = ArgumentState.available;
+
+        for (full_args_string) |char| {
+            switch (char) {
+                '\'' => {
+                    // try parsed_args_with_literals_string.append(arena_allocator, char);
+
+                    if (arg_state != .literal_value) {
+                        arg_state = .literal_value;
+                        continue;
+                    }
+
+                    arg_state = .available;
+                },
+                ' ' => {
+                    if (arg_state == .space) continue;
+
+                    if (arg_state == .literal_value) {
+                        try parsed_args_with_literals_string.append(arena_allocator, char);
+                        try parsed_args_string.append(arena_allocator, char);
+                        continue;
+                    }
+
+                    try self.args.append(
+                        arena_allocator,
+                        try parsed_args_with_literals_string.toOwnedSlice(arena_allocator),
+                    );
+                    try parsed_args_string.append(arena_allocator, char);
+
+                    // if (arg_state != .literal_value) arg_state = .space;
+                    arg_state = .space;
+                },
+                else => {
+                    try parsed_args_with_literals_string.append(arena_allocator, char);
+                    try parsed_args_string.append(arena_allocator, char);
+                    if (arg_state != .literal_value) arg_state = .word_pending;
+                },
+            }
         }
+
+        if (parsed_args_with_literals_string.items.len > 0) {
+            try self.args.append(
+                arena_allocator,
+                try parsed_args_with_literals_string.toOwnedSlice(arena_allocator),
+            );
+        }
+
+        self.args_string = try parsed_args_string.toOwnedSlice(arena_allocator);
+        // var arg_it = std.mem.tokenizeScalar(u8, self.args_string, ' ');
+        // while (arg_it.next()) |arg| {
+        //     try self.args.append(arena_allocator, arg);
+        // }
+
+        // for (self.args.items) |arg| {
+        //     try self.ctx.stdout.print("{s}\n", .{arg});
+        // }
+
+        // var word_register = std.ArrayList([]const u8).empty;
+        //
+        // var arg_state = ArgumentState.available;
+        // var word_start_idx: u64 = 0;
+        // for (full_args_string, 0..) |char, idx| {
+        //     switch (char) {
+        //         '\'' => {
+        //             if (arg_state == .word_pending) {
+        //                 try word_register.append(self.ctx.allocator, full_args_string[word_start_idx..idx]);
+        //             }
+        //
+        //             if (arg_state != .literal_value) {
+        //                 word_start_idx = idx;
+        //                 arg_state = .literal_value;
+        //             } else {
+        //                 try word_register.append(self.ctx.allocator, full_args_string[word_start_idx + 1 .. idx]);
+        //                 arg_state = .available;
+        //             }
+        //         },
+        //         ' ' => {
+        //             if (arg_state == .literal_value) continue;
+        //
+        //             if (arg_state == .word_pending) {
+        //                 try word_register.append(self.ctx.allocator, full_args_string[word_start_idx..idx]);
+        //             }
+        //
+        //             if (arg_state != .space) {
+        //                 var full_word = std.ArrayList(u8).empty;
+        //                 errdefer full_word.deinit(self.ctx.allocator);
+        //
+        //                 for (word_register.items) |word| {
+        //                     try full_word.appendSlice(self.ctx.allocator, word);
+        //                 }
+        //                 try self.args.append(self.ctx.allocator, try full_word.toOwnedSlice(self.ctx.allocator));
+        //                 arg_state = .space;
+        //             }
+        //         },
+        //         else => {
+        //             if (arg_state == .literal_value) continue;
+        //
+        //             if (arg_state != .word_pending) {
+        //                 word_start_idx = idx;
+        //                 arg_state = .word_pending;
+        //             }
+        //         },
+        //     }
+        //     // switch (char) {
+        //     //     '\'' => {
+        //     //         if (arg_state & ArgumentState.LITERAL_VALUE != 0) {
+        //     //             // closing quote
+        //     //             try self.args.append(self.ctx.allocator, full_args_string[word_start_idx + 1 .. idx]);
+        //     //         }
+        //     //
+        //     //         if (arg_state & ArgumentState.LITERAL_VALUE == 0) {
+        //     //             word_start_idx = idx;
+        //     //         }
+        //     //         // clear NEW_WORD flag
+        //     //         arg_state &= ~ArgumentState.WORD_STARTED;
+        //     //
+        //     //         // arg_state |= ArgumentState.WORD_STARTED;
+        //     //         arg_state ^= ArgumentState.LITERAL_VALUE;
+        //     //         // word_start_idx = idx + 1;
+        //     //     },
+        //     //     ' ' => {
+        //     //         if (arg_state & ArgumentState.LITERAL_VALUE != 0) {
+        //     //             continue;
+        //     //         }
+        //     //
+        //     //         if (arg_state & ArgumentState.WORD_STARTED != 0) {
+        //     //             const tmp = try std.mem.concat(
+        //     //                 arena_allocator,
+        //     //                 u8,
+        //     //                 &[_][]const u8{ full_args_string[word_start_idx..idx], " " },
+        //     //             );
+        //     //
+        //     //             try self.args.append(self.ctx.allocator, tmp);
+        //     //             // clear NEW_WORD flag
+        //     //             arg_state &= ~ArgumentState.WORD_STARTED;
+        //     //         }
+        //     //         // arg_state |= ArgumentState.WORD_STARTED;
+        //     //     },
+        //     //     else => {
+        //     //         if (arg_state & ArgumentState.LITERAL_VALUE != 0) {
+        //     //             continue;
+        //     //         }
+        //     //
+        //     //         if (arg_state & ArgumentState.WORD_STARTED == 0) {
+        //     //             arg_state |= ArgumentState.WORD_STARTED;
+        //     //             word_start_idx = idx;
+        //     //         }
+        //     //         // // clear NEW_WORD flag
+        //     //         // arg_state &= ~ArgumentState.WORD_STARTED;
+        //     //     },
+        //     // }
+        // }
+        //
+        // if (arg_state == .word_pending) {
+        //     var full_word = std.ArrayList(u8).empty;
+        //     errdefer full_word.deinit(self.ctx.allocator);
+        //
+        //     for (word_register.items) |word| {
+        //         try full_word.appendSlice(self.ctx.allocator, word);
+        //     }
+        //
+        //     try self.args.append(self.ctx.allocator, full_args_string[word_start_idx..]);
+        // }
+
+        // for (self.args.items) |item| {
+        //     try self.ctx.stdout.print("{s}\n", .{item});
+        // }
 
         if (std.meta.stringToEnum(BuiltinCommands, self.cmd_string)) |cmd_enum| {
             self.cmd_type = .builtin;
@@ -62,10 +249,12 @@ const CommandContext = struct {
     }
 
     pub fn deinit(self: *CommandContext) void {
-        self.args.deinit(self.ctx.allocator);
+        self.args.deinit(self.arena.allocator());
+
         if (self.executable) |*exe| {
             exe.deinit();
         }
+        self.arena.deinit();
     }
 };
 
@@ -101,7 +290,7 @@ pub fn main(init: std.process.Init) !void {
 
         const command = try ctx.stdin.takeDelimiter('\n') orelse break;
 
-        var command_ctx = CommandContext{ .ctx = &ctx };
+        var command_ctx = CommandContext.init(&ctx);
         defer command_ctx.deinit();
         try command_ctx.parseCommand(command);
 
@@ -130,9 +319,9 @@ pub fn executeCommand(
             switch (command_ctx.builtin) {
                 .exit => return Loop{ .control = .exit },
                 .echo => return echoCmd(command_ctx.ctx, command_ctx.args_string),
-                .type => return typeCmd(command_ctx.ctx, command_ctx.args_string),
+                .type => return typeCmd(command_ctx.ctx, command_ctx.args),
                 .pwd => return pwdCmd(command_ctx.ctx),
-                .cd => return cdCmd(command_ctx.ctx, command_ctx.args_string),
+                .cd => return cdCmd(command_ctx.ctx, command_ctx.args),
                 else => return Loop{ .control = .unknown },
             }
         },
@@ -143,6 +332,10 @@ pub fn executeCommand(
 }
 
 pub fn runExecutable(command_ctx: *CommandContext) !Loop {
+    // for (command_ctx.args.items) |arg| {
+    //     try command_ctx.ctx.stdout.print("{s}\n", .{arg});
+    // }
+
     var args = try command_ctx.args.clone(command_ctx.ctx.allocator);
     defer args.deinit(command_ctx.ctx.allocator);
     const i: usize = 0;
@@ -154,9 +347,13 @@ pub fn runExecutable(command_ctx: *CommandContext) !Loop {
         // const argv = try allocator.alloc([]const u8, args.len + 1);
         // defer allocator.free(argv);
         // argv[0] = command;
-        // @memcpy(argv[1..], args.items);
+        // @memcpy(argv[1..], args);
 
         try args.insert(command_ctx.ctx.allocator, i, exe.name);
+
+        // for (args.items) |arg| {
+        //     try command_ctx.ctx.stdout.print("{s}\n", .{arg});
+        // }
 
         const result = try std.process.run(command_ctx.ctx.allocator, command_ctx.ctx.io, .{
             .argv = args.items,
@@ -173,17 +370,21 @@ pub fn runExecutable(command_ctx: *CommandContext) !Loop {
 
 pub fn cdCmd(
     ctx: *SystemContext,
-    target: []const u8,
+    args: std.ArrayList([]const u8),
 ) !Loop {
+    if (args.items.len != 1) {
+        try ctx.stdout.print("cd: too many arguments", .{});
+        return Loop{ .control = .handled };
+    }
     const home = ctx.env_map.get("HOME") orelse "~";
 
-    var path = target;
-    if (std.mem.eql(u8, target, "~")) {
+    var path = args.items[0];
+    if (std.mem.eql(u8, path, "~")) {
         path = home;
     }
 
     std.process.setCurrentPath(ctx.io, path) catch {
-        try ctx.stdout.print("cd: {s}: No such file or directory\n", .{target});
+        try ctx.stdout.print("cd: {s}: No such file or directory\n", .{path});
     };
     return Loop{ .control = .handled };
 }
@@ -210,9 +411,21 @@ pub fn pwdCmd(
 
 pub fn echoCmd(
     ctx: *SystemContext,
-    args: []const u8,
+    args_string: []const u8,
+    // args: std.ArrayList([]const u8),
 ) !Loop {
-    try ctx.stdout.print("{s}\n", .{args});
+    try ctx.stdout.print("{s}\n", .{args_string});
+    // if (args.items.len > 0) {
+    //     try ctx.stdout.print("{s}", .{args.items[0]});
+    //     var i: usize = 1;
+    //     while (i < args.items.len) : (i += 1) {
+    //         try ctx.stdout.print(" {s}", .{args.items[i]});
+    //     }
+    //     // for (args.items) |arg| {
+    //     //     try ctx.stdout.print("{s}", .{arg});
+    //     // }
+    // }
+    // try ctx.stdout.print("\n", .{});
     return Loop{
         .control = .handled,
     };
@@ -220,22 +433,25 @@ pub fn echoCmd(
 
 pub fn typeCmd(
     ctx: *SystemContext,
-    // path: []const u8,
-    target: []const u8,
+    args: std.ArrayList([]const u8),
 ) !Loop {
     const path = ctx.env_map.get("PATH") orelse "";
-    const cmd = std.meta.stringToEnum(BuiltinCommands, target);
 
-    if (cmd != null) {
-        try ctx.stdout.print("{s} is a shell builtin\n", .{target});
-    } else {
-        if (try findExecutable(ctx, path, target)) |exe| {
-            defer exe.deinit();
-            try ctx.stdout.print("{s} is {s}\n", .{ exe.name, exe.path });
+    for (args.items) |arg| {
+        const cmd = std.meta.stringToEnum(BuiltinCommands, arg);
+
+        if (cmd != null) {
+            try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
         } else {
-            try ctx.stdout.print("{s}: not found\n", .{target});
+            if (try findExecutable(ctx, path, arg)) |exe| {
+                defer exe.deinit();
+                try ctx.stdout.print("{s} is {s}\n", .{ exe.name, exe.path });
+            } else {
+                try ctx.stdout.print("{s}: not found\n", .{arg});
+            }
         }
     }
+
     return Loop{
         .control = .handled,
     };
