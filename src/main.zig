@@ -4,7 +4,7 @@ const LoopControls = enum { exit, handled, notfound, unknown };
 
 const BuiltinCommands = enum { exit, echo, type, pwd, cd, unknown };
 
-const ArgumentState = enum { word_pending, literal_value, space, available };
+const ArgumentState = enum { word_pending, single_quoted, double_quoted, space, available };
 
 const CommandType = enum { builtin, executable, notfound, empty, unknown };
 
@@ -77,50 +77,72 @@ const CommandContext = struct {
         };
 
         const full_args_string = it.rest();
-        var parsed_args_with_literals_string = std.ArrayList(u8).empty;
+        var parsed_arg_with_literals = std.ArrayList(u8).empty;
         var parsed_args_string = std.ArrayList(u8).empty;
 
         var arg_state = ArgumentState.available;
 
         for (full_args_string) |char| {
             switch (char) {
-                '\'' => {
-                    if (arg_state != .literal_value) {
-                        arg_state = .literal_value;
+                '"' => {
+                    if (arg_state == .single_quoted) {
+                        try parsed_arg_with_literals.append(arena_allocator, char);
+                        try parsed_args_string.append(arena_allocator, char);
+                        continue;
+                    }
+
+                    if (arg_state != .double_quoted) {
+                        arg_state = .double_quoted;
                         continue;
                     }
 
                     arg_state = .available;
                 },
+
+                '\'' => {
+                    if (arg_state == .double_quoted) {
+                        try parsed_arg_with_literals.append(arena_allocator, char);
+                        try parsed_args_string.append(arena_allocator, char);
+                        continue;
+                    }
+
+                    if (arg_state != .single_quoted) {
+                        arg_state = .single_quoted;
+                        continue;
+                    }
+
+                    arg_state = .available;
+                },
+
                 ' ' => {
                     if (arg_state == .space) continue;
 
-                    if (arg_state == .literal_value) {
-                        try parsed_args_with_literals_string.append(arena_allocator, char);
+                    if (arg_state == .single_quoted or arg_state == .double_quoted) {
+                        try parsed_arg_with_literals.append(arena_allocator, char);
                         try parsed_args_string.append(arena_allocator, char);
                         continue;
                     }
 
                     try self.args.append(
                         arena_allocator,
-                        try parsed_args_with_literals_string.toOwnedSlice(arena_allocator),
+                        try parsed_arg_with_literals.toOwnedSlice(arena_allocator),
                     );
                     try parsed_args_string.append(arena_allocator, char);
 
                     arg_state = .space;
                 },
                 else => {
-                    try parsed_args_with_literals_string.append(arena_allocator, char);
+                    try parsed_arg_with_literals.append(arena_allocator, char);
                     try parsed_args_string.append(arena_allocator, char);
-                    if (arg_state != .literal_value) arg_state = .word_pending;
+                    if (arg_state != .single_quoted and arg_state != .double_quoted) arg_state = .word_pending;
                 },
             }
         }
 
-        if (parsed_args_with_literals_string.items.len > 0) {
+        if (parsed_arg_with_literals.items.len > 0) {
             try self.args.append(
                 arena_allocator,
-                try parsed_args_with_literals_string.toOwnedSlice(arena_allocator),
+                try parsed_arg_with_literals.toOwnedSlice(arena_allocator),
             );
         }
 
