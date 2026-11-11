@@ -50,6 +50,25 @@ const CommandContext = struct {
         const arena_allocator = self.arena.allocator();
 
         const path = self.ctx.env_map.get("PATH") orelse "";
+
+        // much simpler. probably fine to reason about all edge cases for parsing single and double quotes, but
+        // holy shit it's annoying.. cool idea except it doesnt cate for single quotes inside double quotes
+        
+        // var args_it = try std.process.Args.IteratorGeneral(.{ .single_quotes = false })
+        //     .init(arena_allocator, command);
+        //
+        // self.cmd_string = args_it.next() orelse {
+        //     self.cmd_type = .empty;
+        //     return;
+        // };
+        //
+        // while (args_it.next()) |arg| {
+        //     // try self.ctx.stdout.print("{s}\n", .{arg});
+        //     try self.args.append(arena_allocator, arg);
+        // }
+        //
+        // self.args_string = try std.mem.joinZ(arena_allocator," ", self.args.items);
+
         var it = std.mem.tokenizeScalar(u8, command, ' ');
 
         self.cmd_string = it.next() orelse {
@@ -112,6 +131,7 @@ const CommandContext = struct {
             self.builtin = cmd_enum;
             return;
         }
+
         if (try findExecutable(self.ctx, path, self.cmd_string)) |exe| {
             self.cmd_type = .executable;
             self.executable = exe;
@@ -202,7 +222,6 @@ pub fn executeCommand(
 }
 
 pub fn runExecutable(command_ctx: *CommandContext) !Loop {
-
     var args = try command_ctx.args.clone(command_ctx.ctx.allocator);
     defer args.deinit(command_ctx.ctx.allocator);
     const i: usize = 0;
