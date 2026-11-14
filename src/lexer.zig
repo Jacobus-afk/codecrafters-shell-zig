@@ -4,7 +4,7 @@ const sys = @import("system.zig");
 const exe = @import("executable.zig");
 const builtin_cmds = @import("builtin_cmds.zig");
 
-const ArgumentState = enum { word_pending, single_quoted, double_quoted, space, available };
+const ArgumentState = enum { single_quoted, double_quoted, separator, normal };
 
 const CommandType = enum { builtin, executable, notfound, empty, unknown };
 
@@ -68,63 +68,83 @@ pub const Command = struct {
         var parsed_arg_with_literals = std.ArrayList(u8).empty;
         var parsed_args_string = std.ArrayList(u8).empty;
 
-        var arg_state = ArgumentState.available;
+        var arg_state = ArgumentState.normal;
 
         for (full_args_string) |char| {
-            switch (char) {
-                '"' => {
-                    if (arg_state == .single_quoted) {
-                        try parsed_arg_with_literals.append(arena_allocator, char);
-                        try parsed_args_string.append(arena_allocator, char);
-                        continue;
-                    }
+            const resp = updateArgState(char, &arg_state);
+            if (resp.skip_character) continue;
 
-                    if (arg_state != .double_quoted) {
-                        arg_state = .double_quoted;
-                        continue;
-                    }
-
-                    arg_state = .available;
-                },
-
-                '\'' => {
-                    if (arg_state == .double_quoted) {
-                        try parsed_arg_with_literals.append(arena_allocator, char);
-                        try parsed_args_string.append(arena_allocator, char);
-                        continue;
-                    }
-
-                    if (arg_state != .single_quoted) {
-                        arg_state = .single_quoted;
-                        continue;
-                    }
-
-                    arg_state = .available;
-                },
-
-                ' ' => {
-                    if (arg_state == .space) continue;
-
-                    if (arg_state == .single_quoted or arg_state == .double_quoted) {
-                        try parsed_arg_with_literals.append(arena_allocator, char);
-                        try parsed_args_string.append(arena_allocator, char);
-                        continue;
-                    }
-
-                    try self.args.append(
-                        arena_allocator,
-                        try parsed_arg_with_literals.toOwnedSlice(arena_allocator),
-                    );
-                    try parsed_args_string.append(arena_allocator, char);
-
-                    arg_state = .space;
-                },
-                else => {
-                    try parsed_arg_with_literals.append(arena_allocator, char);
-                    try parsed_args_string.append(arena_allocator, char);
-                    if (arg_state != .single_quoted and arg_state != .double_quoted) arg_state = .word_pending;
-                },
+            // switch (arg_state) {
+            //     .single_quoted => {},
+            //     .double_quoted => {},
+            //     .separator => {},
+            //     .normal => {},
+            // }
+            if (arg_state == .separator) {
+                try self.args.append(
+                    arena_allocator,
+                    try parsed_arg_with_literals.toOwnedSlice(arena_allocator),
+                );
+                try parsed_args_string.append(arena_allocator, char);
+            } else {
+                try parsed_arg_with_literals.append(arena_allocator, char);
+                try parsed_args_string.append(arena_allocator, char);
             }
+
+            // switch (char) {
+            //     '"' => {
+            //         if (arg_state == .single_quoted) {
+            //             try parsed_arg_with_literals.append(arena_allocator, char);
+            //             try parsed_args_string.append(arena_allocator, char);
+            //             continue;
+            //         }
+            //
+            //         if (arg_state != .double_quoted) {
+            //             arg_state = .double_quoted;
+            //             continue;
+            //         }
+            //
+            //         arg_state = .normal;
+            //     },
+            //
+            //     '\'' => {
+            //         if (arg_state == .double_quoted) {
+            //             try parsed_arg_with_literals.append(arena_allocator, char);
+            //             try parsed_args_string.append(arena_allocator, char);
+            //             continue;
+            //         }
+            //
+            //         if (arg_state != .single_quoted) {
+            //             arg_state = .single_quoted;
+            //             continue;
+            //         }
+            //
+            //         arg_state = .normal;
+            //     },
+            //
+            //     ' ' => {
+            //         if (arg_state == .separator) continue;
+            //
+            //         if (arg_state == .single_quoted or arg_state == .double_quoted) {
+            //             try parsed_arg_with_literals.append(arena_allocator, char);
+            //             try parsed_args_string.append(arena_allocator, char);
+            //             continue;
+            //         }
+            //
+            //         try self.args.append(
+            //             arena_allocator,
+            //             try parsed_arg_with_literals.toOwnedSlice(arena_allocator),
+            //         );
+            //         try parsed_args_string.append(arena_allocator, char);
+            //
+            //         arg_state = .separator;
+            //     },
+            //     else => {
+            //         try parsed_arg_with_literals.append(arena_allocator, char);
+            //         try parsed_args_string.append(arena_allocator, char);
+            //         if (arg_state != .single_quoted and arg_state != .double_quoted) arg_state = .normal;
+            //     },
+            // }
         }
 
         if (parsed_arg_with_literals.items.len > 0) {
@@ -151,6 +171,55 @@ pub const Command = struct {
         self.cmd_type = .notfound;
     }
 
+    fn updateArgState(char: u8, arg_state: *ArgumentState) struct { skip_character: bool } {
+        switch (char) {
+            '"' => {
+                // TODO: check if arg_state != .normal will work here
+                if (arg_state.* == .single_quoted) {
+                    return .{ .skip_character = false };
+                }
+
+                if (arg_state.* != .double_quoted) {
+                    arg_state.* = .double_quoted;
+                    // bump the char iteration. we dont want to store the "
+                    return .{ .skip_character = true };
+                }
+
+                arg_state.* = .normal;
+                return .{ .skip_character = true };
+            },
+
+            '\'' => {
+                if (arg_state.* == .double_quoted) {
+                    return .{ .skip_character = false };
+                }
+
+                if (arg_state.* != .single_quoted) {
+                    arg_state.* = .single_quoted;
+                    return .{ .skip_character = true };
+                }
+
+                arg_state.* = .normal;
+                return .{ .skip_character = true };
+            },
+
+            ' ' => {
+                if (arg_state.* == .separator) return .{ .skip_character = true };
+
+                if (arg_state.* == .single_quoted or arg_state.* == .double_quoted) {
+                    return .{ .skip_character = false };
+                }
+
+                arg_state.* = .separator;
+            },
+
+            else => {
+                if (arg_state.* != .single_quoted and arg_state.* != .double_quoted) arg_state.* = .normal;
+            },
+        }
+        return .{ .skip_character = false };
+    }
+
     pub fn deinit(self: *Command) void {
         self.args.deinit(self.arena.allocator());
 
@@ -160,4 +229,3 @@ pub const Command = struct {
         self.arena.deinit();
     }
 };
-
