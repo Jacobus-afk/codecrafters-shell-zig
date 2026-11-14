@@ -1,0 +1,18 @@
+const std = @import("std");
+
+const LoopControls = enum { exit, handled, notfound, unknown };
+
+
+pub const Loop = struct {
+    control: LoopControls,
+};
+
+pub const System = struct {
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    stdin: *std.Io.Reader,
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    env_map: *std.process.Environ.Map,
+};
+
