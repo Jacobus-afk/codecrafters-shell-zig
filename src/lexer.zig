@@ -179,6 +179,8 @@ pub const Command = struct {
         }
         switch (char) {
             '\\' => {
+                if (arg_state.* == .single_quoted) return .{ .skip_character = false };
+
                 prev_arg_state.* = arg_state.*;
                 arg_state.* = .escaped;
                 return .{ .skip_character = true };
