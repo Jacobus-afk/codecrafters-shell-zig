@@ -64,14 +64,14 @@ pub const Command = struct {
             return;
         };
 
-        const full_args_string = it.rest();
+        // const full_args_string = it.rest();
         var parsed_arg_with_literals = std.ArrayList(u8).empty;
-        var parsed_args_string = std.ArrayList(u8).empty;
+        // var parsed_args_string = std.ArrayList(u8).empty;
 
         var arg_state = ArgumentState.normal;
         var prev_arg_state = ArgumentState.normal;
 
-        for (full_args_string) |char| {
+        for (command) |char| {
             const resp = updateArgState(char, &arg_state, &prev_arg_state);
             if (resp.skip_character) continue;
 
@@ -81,15 +81,17 @@ pub const Command = struct {
             //     .separator => {},
             //     .normal => {},
             // }
+            // try self.ctx.stdout.print("state {any}, prev_state {any}, char {c}\n", .{arg_state, prev_arg_state, char});
             if (arg_state == .separator) {
                 try self.args.append(
                     arena_allocator,
                     try parsed_arg_with_literals.toOwnedSlice(arena_allocator),
                 );
-                try parsed_args_string.append(arena_allocator, char);
+                // try parsed_args_string.append(arena_allocator, char);
             } else {
+                // try self.ctx.stdout.print("appending: {c}\n", .{char});
                 try parsed_arg_with_literals.append(arena_allocator, char);
-                try parsed_args_string.append(arena_allocator, char);
+                // try parsed_args_string.append(arena_allocator, char);
             }
 
             // switch (char) {
@@ -155,7 +157,15 @@ pub const Command = struct {
             );
         }
 
-        self.args_string = try parsed_args_string.toOwnedSlice(arena_allocator);
+        // self.args_string = try parsed_args_string.toOwnedSlice(arena_allocator);
+
+        self.cmd_string = self.args.orderedRemove(0);
+
+        try buildArgsString(self, arena_allocator);
+
+        // for (self.args.items) |arg| {
+        //     try self.ctx.stdout.print("{s}\n", .{arg});
+        // }
 
         if (std.meta.stringToEnum(builtin_cmds.Types, self.cmd_string)) |cmd_enum| {
             self.cmd_type = .builtin;
@@ -172,9 +182,27 @@ pub const Command = struct {
         self.cmd_type = .notfound;
     }
 
+    fn buildArgsString(self: *Command, arena_allocator: std.mem.Allocator) !void {
+        var parsed_args_string = std.ArrayList(u8).empty;
+        if (self.args.items.len < 1) return;
+
+        try parsed_args_string.appendSlice(arena_allocator, self.args.items[0]);
+        var idx: usize = 1;
+        while (idx < self.args.items.len) : (idx += 1) {
+            try parsed_args_string.append(arena_allocator, ' ');
+            try parsed_args_string.appendSlice(arena_allocator, self.args.items[idx]);
+        }
+
+        self.args_string = try parsed_args_string.toOwnedSlice(arena_allocator);
+
+    }
+
     fn updateArgState(char: u8, arg_state: *ArgumentState, prev_arg_state: *ArgumentState) struct { skip_character: bool } {
         if (arg_state.* == .escaped) {
-            arg_state.* = prev_arg_state.*;
+            if (prev_arg_state.* == .separator) {
+                arg_state.* = .normal;
+            } else arg_state.* = prev_arg_state.*;
+
             return .{ .skip_character = false };
         }
         switch (char) {
@@ -185,6 +213,7 @@ pub const Command = struct {
                 arg_state.* = .escaped;
                 return .{ .skip_character = true };
             },
+
             '"' => {
                 if (arg_state.* == .single_quoted) {
                     return .{ .skip_character = false };
