@@ -4,7 +4,7 @@ const sys = @import("system.zig");
 const exe = @import("executable.zig");
 const builtin_cmds = @import("builtin_cmds.zig");
 
-const ArgumentState = enum { single_quoted, double_quoted, separator, normal };
+const ArgumentState = enum { single_quoted, double_quoted, separator, normal, escaped };
 
 const CommandType = enum { builtin, executable, notfound, empty, unknown };
 
@@ -69,9 +69,10 @@ pub const Command = struct {
         var parsed_args_string = std.ArrayList(u8).empty;
 
         var arg_state = ArgumentState.normal;
+        var prev_arg_state = ArgumentState.normal;
 
         for (full_args_string) |char| {
-            const resp = updateArgState(char, &arg_state);
+            const resp = updateArgState(char, &arg_state, &prev_arg_state);
             if (resp.skip_character) continue;
 
             // switch (arg_state) {
@@ -171,10 +172,18 @@ pub const Command = struct {
         self.cmd_type = .notfound;
     }
 
-    fn updateArgState(char: u8, arg_state: *ArgumentState) struct { skip_character: bool } {
+    fn updateArgState(char: u8, arg_state: *ArgumentState, prev_arg_state: *ArgumentState) struct { skip_character: bool } {
+        if (arg_state.* == .escaped) {
+            arg_state.* = prev_arg_state.*;
+            return .{ .skip_character = false };
+        }
         switch (char) {
+            '\\' => {
+                prev_arg_state.* = arg_state.*;
+                arg_state.* = .escaped;
+                return .{ .skip_character = true };
+            },
             '"' => {
-                // TODO: check if arg_state != .normal will work here
                 if (arg_state.* == .single_quoted) {
                     return .{ .skip_character = false };
                 }
