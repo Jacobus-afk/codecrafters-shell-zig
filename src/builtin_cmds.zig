@@ -77,7 +77,7 @@ pub fn @"type"(
         if (cmd != null) {
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
         } else {
-            if (try exe.find(ctx, path, arg)) |executable| {
+            if (try exe.find(ctx.io, ctx.allocator, path, arg)) |executable| {
                 defer executable.deinit();
                 try ctx.stdout.print("{s} is {s}\n", .{ executable.name, executable.path });
             } else {

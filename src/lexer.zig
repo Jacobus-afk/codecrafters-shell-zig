@@ -23,7 +23,7 @@ pub const Token = struct {
             return;
         }
 
-        if (try exe.find(ctx, path, self.string)) |executable| {
+        if (try exe.find(ctx.io, ctx.allocator, path, self.string)) |executable| {
             self.command_type = .executable;
             self.executable = executable;
             return;

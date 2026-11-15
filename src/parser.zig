@@ -10,19 +10,24 @@ const Token = @import("lexer.zig").Token;
 
 const Command = struct {
     string: []const u8 = "",
-    @"type": CommandType = .unknown,
+    type: CommandType = .unknown,
     builtin_type: BuiltinType = .unknown,
     executable: ?exe.Executable = null,
     arguments: std.ArrayList(Argument) = .empty,
 
-    fn handleCommandPermutations(self: *Command, ctx: *sys.System, path: []const u8) !void {
+    fn handleCommandPermutations(
+        self: *Command,
+        io: std.Io,
+        allocator: std.mem.Allocator,
+        path: []const u8,
+    ) !void {
         if (std.meta.stringToEnum(BuiltinType, self.string)) |cmd_enum| {
             self.type = .builtin;
             self.builtin_type = cmd_enum;
             return;
         }
 
-        if (try exe.find(ctx, path, self.string)) |executable| {
+        if (try exe.find(io, allocator, path, self.string)) |executable| {
             self.command_type = .executable;
             self.executable = executable;
             return;
@@ -36,7 +41,6 @@ const Command = struct {
             executable.deinit();
         }
     }
-
 };
 
 const Argument = struct {
@@ -65,7 +69,7 @@ pub const Parser = struct {
     fn buildCommands(self: *Parser, tokens: std.ArrayList(Token)) !void {
         const arena_allocator = self.arena.allocator();
         if (tokens.items.len == 0) {
-            const command = Command{ .@"type" = .empty };
+            const command = Command{ .type = .empty };
             try self.commands.append(arena_allocator, command);
             return;
         }
