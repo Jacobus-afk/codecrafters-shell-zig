@@ -2,6 +2,12 @@ const std = @import("std");
 
 const LoopControls = enum { exit, handled, notfound, unknown };
 
+pub const BuiltinType = enum { exit, echo, type, pwd, cd, unknown };
+
+pub const TokenType = enum { command, argument, redirection };
+
+pub const CommandType = enum { builtin, executable, notfound, empty, unknown };
+
 
 pub const Loop = struct {
     control: LoopControls,

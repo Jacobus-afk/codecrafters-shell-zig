@@ -9,7 +9,7 @@ const exe = @import("executable.zig");
 const lexer = @import("lexer.zig");
 
 pub fn cd(
-    command_ctx: *lexer.Command,
+    command_ctx: *lexer.Lexer,
 ) !Loop {
     const ctx = command_ctx.ctx;
     if (command_ctx.tokens.items.len != 2) {
@@ -61,7 +61,7 @@ pub fn echo(
 }
 
 pub fn @"type"(
-    command_ctx: *lexer.Command,
+    command_ctx: *lexer.Lexer,
 ) !Loop {
     const ctx = command_ctx.ctx;
     const path = ctx.env_map.get("PATH") orelse "";
@@ -72,7 +72,7 @@ pub fn @"type"(
 
     for (args) |argument| {
         const arg = argument.string;
-        const cmd = std.meta.stringToEnum(lexer.BuiltinType, arg);
+        const cmd = std.meta.stringToEnum(sys.BuiltinType, arg);
 
         if (cmd != null) {
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});

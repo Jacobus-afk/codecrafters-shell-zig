@@ -1,7 +1,7 @@
 const std = @import("std");
 
-const lexer = @import("lexer.zig");
-const Command = lexer.Command;
+const Lexer = @import("lexer.zig").Lexer;
+const Parser = @import("parser.zig").Parser;
 
 const sys = @import("system.zig");
 const System = sys.System;
@@ -31,11 +31,17 @@ pub fn main(init: std.process.Init) !void {
         // probably this for multiline?
         // const command = try ctx.stdin.takeDelimiterInclusive('\n');
 
-        var command_ctx = Command.init(&ctx);
-        defer command_ctx.deinit();
-        try command_ctx.lexCommand(command);
+        var lexer = try Lexer.init(&ctx, command);
+        defer lexer.deinit();
 
-        const loop = try executeCommand(&command_ctx);
+        // TODO: parser
+        var commands = try Parser.init(ctx.allocator, lexer.tokens);
+        defer commands.deinit();
+        // std.debug.print("{any}", .{commands});
+        // TODO: executor
+
+
+        const loop = try executeCommand(&lexer);
 
         switch (loop.control) {
             .exit => break,
@@ -51,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 pub fn executeCommand(
-    command_ctx: *Command,
+    command_ctx: *Lexer,
 ) !Loop {
     const command = command_ctx.tokens.items[0];
     switch (command.command_type) {
@@ -72,7 +78,7 @@ pub fn executeCommand(
     }
 }
 
-pub fn runExecutable(command_ctx: *Command) !Loop {
+pub fn runExecutable(command_ctx: *Lexer) !Loop {
     var arena = std.heap.ArenaAllocator.init(command_ctx.ctx.allocator);
     defer arena.deinit();
     const arena_allocator = arena.allocator();

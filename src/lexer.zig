@@ -3,16 +3,14 @@ const std = @import("std");
 const sys = @import("system.zig");
 const exe = @import("executable.zig");
 
-pub const BuiltinType = enum { exit, echo, type, pwd, cd, unknown };
+const BuiltinType = sys.BuiltinType;
+const CommandType = sys.CommandType;
+const TokenType = sys.TokenType;
 
 const ArgState = enum { single_quoted, double_quoted, separator, normal, escaped };
 
-const TokenType = enum { command, argument, redirection };
-
-const CommandType = enum { builtin, executable, notfound, empty, unknown };
-
-const Token = struct {
-    token_type: TokenType = .argument,
+pub const Token = struct {
+    @"type": TokenType = .argument,
     command_type: CommandType = .unknown,
     builtin_type: BuiltinType = .unknown,
     executable: ?exe.Executable = null,
@@ -41,7 +39,7 @@ const Token = struct {
     }
 };
 
-pub const Command = struct {
+pub const Lexer = struct {
     ctx: *sys.System,
     arena: std.heap.ArenaAllocator,
     args_string: []const u8 = "",
@@ -49,17 +47,24 @@ pub const Command = struct {
 
     pub fn init(
         ctx: *sys.System,
-    ) Command {
+        command: []const u8,
+    ) !Lexer {
         const arena = std.heap.ArenaAllocator.init(ctx.allocator);
 
-        return .{
+        var analyzer = Lexer{
             .ctx = ctx,
             .arena = arena,
         };
+
+        errdefer analyzer.arena.deinit();
+
+        try analyzer.convertToTokens(command);
+
+        return analyzer;
     }
 
-    pub fn lexCommand(
-        self: *Command,
+    fn convertToTokens(
+        self: *Lexer,
         command: []const u8,
     ) !void {
         const arena_allocator = self.arena.allocator();
@@ -68,7 +73,7 @@ pub const Command = struct {
 
         if (command.len == 0) {
             const cmd_arg = Token{
-                .token_type = .command,
+                .@"type" = .command,
                 .command_type = .empty,
             };
 
@@ -114,7 +119,7 @@ pub const Command = struct {
         try buildArgsString(self, arena_allocator);
     }
 
-    fn buildArgsString(self: *Command, arena_allocator: std.mem.Allocator) !void {
+    fn buildArgsString(self: *Lexer, arena_allocator: std.mem.Allocator) !void {
         var parsed_args_string = std.ArrayList(u8).empty;
         if (self.tokens.items.len < 2) return;
 
@@ -192,9 +197,9 @@ pub const Command = struct {
         return .{ .skip_character = false };
     }
 
-    pub fn deinit(self: *Command) void {
-        for (self.tokens.items) |*arg| {
-            arg.deinit();
+    pub fn deinit(self: *Lexer) void {
+        for (self.tokens.items) |*token| {
+            token.deinit();
         }
 
         self.tokens.deinit(self.arena.allocator());
