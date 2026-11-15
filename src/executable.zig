@@ -12,6 +12,7 @@ pub const Executable = struct {
     }
 };
 
+// TODO: remove ctx and pass in what's needed
 pub fn find(
     ctx: *System,
     path: []const u8,

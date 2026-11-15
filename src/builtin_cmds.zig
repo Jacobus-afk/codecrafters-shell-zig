@@ -6,19 +6,21 @@ const Loop = sys.Loop;
 
 const exe = @import("executable.zig");
 
-pub const Types = enum { exit, echo, type, pwd, cd, unknown };
+const lexer = @import("lexer.zig");
 
 pub fn cd(
-    ctx: *System,
-    args: std.ArrayList([]const u8),
+    command_ctx: *lexer.Command,
+    // ctx: *System,
+    // args: std.ArrayList([]const u8),
 ) !Loop {
-    if (args.items.len != 1) {
+    const ctx = command_ctx.ctx;
+    if (command_ctx.arguments.items.len != 2) {
         try ctx.stdout.print("cd: too many arguments", .{});
         return Loop{ .control = .handled };
     }
     const home = ctx.env_map.get("HOME") orelse "~";
 
-    var path = args.items[0];
+    var path = command_ctx.arguments.items[1].string;
     if (std.mem.eql(u8, path, "~")) {
         path = home;
     }
@@ -61,13 +63,20 @@ pub fn echo(
 }
 
 pub fn @"type"(
-    ctx: *System,
-    args: std.ArrayList([]const u8),
+    // ctx: *System,
+    command_ctx: *lexer.Command,
+    // args: std.ArrayList([]const u8),
 ) !Loop {
+    const ctx = command_ctx.ctx;
     const path = ctx.env_map.get("PATH") orelse "";
 
-    for (args.items) |arg| {
-        const cmd = std.meta.stringToEnum(Types, arg);
+    if (command_ctx.arguments.items.len == 0) return Loop{ .control = .handled };
+
+    const args = command_ctx.arguments.items[1..];
+
+    for (args) |argument| {
+        const arg = argument.string;
+        const cmd = std.meta.stringToEnum(lexer.BuiltinType, arg);
 
         if (cmd != null) {
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
