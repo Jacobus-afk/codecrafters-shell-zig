@@ -10,17 +10,15 @@ const lexer = @import("lexer.zig");
 
 pub fn cd(
     command_ctx: *lexer.Command,
-    // ctx: *System,
-    // args: std.ArrayList([]const u8),
 ) !Loop {
     const ctx = command_ctx.ctx;
-    if (command_ctx.arguments.items.len != 2) {
+    if (command_ctx.tokens.items.len != 2) {
         try ctx.stdout.print("cd: too many arguments", .{});
         return Loop{ .control = .handled };
     }
     const home = ctx.env_map.get("HOME") orelse "~";
 
-    var path = command_ctx.arguments.items[1].string;
+    var path = command_ctx.tokens.items[1].string;
     if (std.mem.eql(u8, path, "~")) {
         path = home;
     }
@@ -35,7 +33,7 @@ pub fn pwd(
     ctx: *System,
 ) !Loop {
     // so both implementations use the arbitrary max_path_bytes
-    // better would be to dynamically assign space based on the lenght?
+    // better would be to dynamically assign space based on the length?
     //
     // const out_buffer = try ctx.allocator.alloc(u8, std.Io.Dir.max_path_bytes);
     // defer ctx.allocator.free(out_buffer);
@@ -63,16 +61,14 @@ pub fn echo(
 }
 
 pub fn @"type"(
-    // ctx: *System,
     command_ctx: *lexer.Command,
-    // args: std.ArrayList([]const u8),
 ) !Loop {
     const ctx = command_ctx.ctx;
     const path = ctx.env_map.get("PATH") orelse "";
 
-    if (command_ctx.arguments.items.len == 0) return Loop{ .control = .handled };
+    if (command_ctx.tokens.items.len == 0) return Loop{ .control = .handled };
 
-    const args = command_ctx.arguments.items[1..];
+    const args = command_ctx.tokens.items[1..];
 
     for (args) |argument| {
         const arg = argument.string;

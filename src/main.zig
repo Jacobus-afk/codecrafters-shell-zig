@@ -28,6 +28,7 @@ pub fn main(init: std.process.Init) !void {
         try ctx.stdout.print("$ ", .{});
 
         const command = try ctx.stdin.takeDelimiter('\n') orelse break;
+        // probably this for multiline?
         // const command = try ctx.stdin.takeDelimiterInclusive('\n');
 
         var command_ctx = Command.init(&ctx);
@@ -52,7 +53,7 @@ pub fn main(init: std.process.Init) !void {
 pub fn executeCommand(
     command_ctx: *Command,
 ) !Loop {
-    const command = command_ctx.arguments.items[0];
+    const command = command_ctx.tokens.items[0];
     switch (command.command_type) {
         .empty => return Loop{ .control = .handled },
         .builtin => {
@@ -79,15 +80,11 @@ pub fn runExecutable(command_ctx: *Command) !Loop {
 
     var args_list = std.ArrayList([]const u8).empty;
 
-    for (command_ctx.arguments.items) |argument| {
+    for (command_ctx.tokens.items) |argument| {
         try args_list.append(arena_allocator, argument.string);
     }
 
-    // var args = try command_ctx.args.clone(command_ctx.ctx.allocator);
-    // defer args.deinit(command_ctx.ctx.allocator);
-    // const i: usize = 0;
-    // if (command_ctx.executable) |exe| {
-    if (command_ctx.arguments.items[0].executable) |_| {
+    if (command_ctx.tokens.items[0].executable) |_| {
         // to do this without ArrayList
         //
         // const args = [][]const u8{"-la", "/tmp"};
@@ -96,8 +93,6 @@ pub fn runExecutable(command_ctx: *Command) !Loop {
         // defer allocator.free(argv);
         // argv[0] = command;
         // @memcpy(argv[1..], args);
-
-        // try args.insert(command_ctx.ctx.allocator, i, exe.name);
 
         const result = try std.process.run(command_ctx.ctx.allocator, command_ctx.ctx.io, .{
             .argv = args_list.items,
