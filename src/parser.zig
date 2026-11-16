@@ -8,12 +8,29 @@ const BuiltinType = sys.BuiltinType;
 
 const Token = @import("lexer.zig").Token;
 
-const Command = struct {
+pub const Command = struct {
     string: []const u8 = "",
     type: CommandType = .unknown,
     builtin_type: BuiltinType = .unknown,
     executable: ?exe.Executable = null,
-    arguments: std.ArrayList(Argument) = .empty,
+    arguments: std.ArrayList([]const u8) = .empty,
+    stdout: ?*std.Io.Writer = null,
+
+    pub fn init(
+        io: std.Io,
+        stdout: ?*std.Io.Writer,
+        allocator: std.mem.Allocator,
+        path: []const u8,
+        string: []const u8,
+    ) !Command {
+        var cmd = Command{
+            .string = string,
+            .stdout = stdout,
+        };
+
+        try cmd.handleCommandPermutations(io, allocator, path);
+        return cmd;
+    }
 
     fn handleCommandPermutations(
         self: *Command,
@@ -28,12 +45,12 @@ const Command = struct {
         }
 
         if (try exe.find(io, allocator, path, self.string)) |executable| {
-            self.command_type = .executable;
+            self.type = .executable;
             self.executable = executable;
             return;
         }
 
-        self.command_type = .notfound;
+        self.type = .notfound;
     }
 
     pub fn deinit(self: *Command) void {
@@ -43,23 +60,32 @@ const Command = struct {
     }
 };
 
-const Argument = struct {
-    string: []const u8,
-};
+// NOTE: maybe to extend arguments later?
+// const Argument = struct {
+//     string: []const u8,
+// };
 
 pub const Parser = struct {
+    io: std.Io,
+    stdout: *std.Io.Writer,
     arena: std.heap.ArenaAllocator,
+    env_map: *std.process.Environ.Map,
     commands: std.ArrayList(Command) = .empty,
-    // tokens: std.ArrayList(Token),
 
     pub fn init(
+        io: std.Io,
+        stdout: *std.Io.Writer,
         allocator: std.mem.Allocator,
+        env_map: *std.process.Environ.Map,
         tokens: std.ArrayList(Token),
     ) !Parser {
         const arena = std.heap.ArenaAllocator.init(allocator);
 
         var parser = Parser{
+            .io = io,
+            .stdout = stdout,
             .arena = arena,
+            .env_map = env_map,
         };
         try parser.buildCommands(tokens);
 
@@ -67,23 +93,46 @@ pub const Parser = struct {
     }
 
     fn buildCommands(self: *Parser, tokens: std.ArrayList(Token)) !void {
+        const path = self.env_map.get("PATH") orelse "";
         const arena_allocator = self.arena.allocator();
+
         if (tokens.items.len == 0) {
-            const command = Command{ .type = .empty };
-            try self.commands.append(arena_allocator, command);
+            const cmd = Command{ .type = .empty };
+            try self.commands.append(arena_allocator, cmd);
             return;
         }
 
         for (tokens.items) |token| {
             switch (token.type) {
-                .command => {},
+                .command => {
+                    const cmd = try Command.init(
+                        self.io,
+                        self.stdout,
+                        arena_allocator,
+                        path,
+                        token.string,
+                    );
+                    try self.commands.append(arena_allocator, cmd);
+                },
                 .redirection => {},
-                .argument => {},
+                .argument => {
+                    if (self.commands.lastPtr()) |cmd| {
+                        try cmd.arguments.append(arena_allocator, token.string);
+                    } else {
+                        // shouldnt get here without atleast an existing Command object
+                        const cmd = Command{ .type = .unknown };
+                        try self.commands.append(arena_allocator, cmd);
+                        return;
+                    }
+                },
             }
         }
     }
 
     pub fn deinit(self: *Parser) void {
+        for (self.commands.items) |*cmd| {
+            cmd.deinit();
+        }
         self.arena.deinit();
     }
 };

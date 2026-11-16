@@ -10,33 +10,10 @@ const TokenType = sys.TokenType;
 const ArgState = enum { single_quoted, double_quoted, separator, normal, escaped };
 
 pub const Token = struct {
-    @"type": TokenType = .argument,
+    type: TokenType = .argument,
     command_type: CommandType = .unknown,
     builtin_type: BuiltinType = .unknown,
-    executable: ?exe.Executable = null,
     string: []const u8 = "",
-
-    fn handleCommandPermutations(self: *Token, ctx: *sys.System, path: []const u8) !void {
-        if (std.meta.stringToEnum(BuiltinType, self.string)) |cmd_enum| {
-            self.command_type = .builtin;
-            self.builtin_type = cmd_enum;
-            return;
-        }
-
-        if (try exe.find(ctx.io, ctx.allocator, path, self.string)) |executable| {
-            self.command_type = .executable;
-            self.executable = executable;
-            return;
-        }
-
-        self.command_type = .notfound;
-    }
-
-    pub fn deinit(self: *Token) void {
-        if (self.executable) |*executable| {
-            executable.deinit();
-        }
-    }
 };
 
 pub const Lexer = struct {
@@ -69,11 +46,9 @@ pub const Lexer = struct {
     ) !void {
         const arena_allocator = self.arena.allocator();
 
-        const path = self.ctx.env_map.get("PATH") orelse "";
-
         if (command.len == 0) {
             const cmd_arg = Token{
-                .@"type" = .command,
+                .type = .command,
                 .command_type = .empty,
             };
 
@@ -96,10 +71,10 @@ pub const Lexer = struct {
                 };
 
                 if (self.tokens.items.len == 0) {
-                    try arg.handleCommandPermutations(self.ctx, path);
+                    arg.type = .command;
                 }
-                try self.tokens.append(arena_allocator, arg);
 
+                try self.tokens.append(arena_allocator, arg);
             } else {
                 try parsed_arg.append(arena_allocator, char);
             }
@@ -110,7 +85,7 @@ pub const Lexer = struct {
                 .string = try parsed_arg.toOwnedSlice(arena_allocator),
             };
             if (self.tokens.items.len == 0) {
-                try arg.handleCommandPermutations(self.ctx, path);
+                arg.type = .command;
             }
 
             try self.tokens.append(arena_allocator, arg);
@@ -198,10 +173,6 @@ pub const Lexer = struct {
     }
 
     pub fn deinit(self: *Lexer) void {
-        for (self.tokens.items) |*token| {
-            token.deinit();
-        }
-
         self.tokens.deinit(self.arena.allocator());
 
         self.arena.deinit();
