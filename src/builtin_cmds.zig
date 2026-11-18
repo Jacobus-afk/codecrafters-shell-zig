@@ -4,6 +4,8 @@ const sys = @import("system.zig");
 const System = sys.System;
 const Loop = sys.Loop;
 
+const Command = @import("parser.zig").Command;
+
 const exe = @import("executable.zig");
 
 const lexer = @import("lexer.zig");
@@ -50,20 +52,34 @@ pub fn pwd(
 }
 
 pub fn echo(
-    ctx: *System,
-    args_string: []const u8,
+    cmd: *Command,
 ) !Loop {
-    try ctx.stdout.print("{s}\n", .{args_string});
+    // if (cmd.arguments.items.len < 1) {
+    //     return .{ .control = .handled };
+    // }
+    // try cmd.stdout.print("{s}", .{cmd.arguments.items[0]});
+    //
+    // var idx: usize = 1;
+    // while (idx < cmd.arguments.items.len) : (idx += 1) {
+    //     try cmd.stdout.print(" ", .{});
+    //     try cmd.stdout.print("{s}", .{cmd.arguments.items[idx]});
+    // }
+    //
+    // try cmd.stdout.print("\n", .{});
 
-    return Loop{
-        .control = .handled,
-    };
+    try cmd.stdout_writer(cmd.args_string);
+
+    return .{ .control = .handled };
 }
 
 pub fn @"type"(
     command_ctx: *lexer.Lexer,
 ) !Loop {
     const ctx = command_ctx.ctx;
+    var arena = std.heap.ArenaAllocator.init(ctx.allocator);
+    defer arena.deinit();
+    const arena_allocator = arena.allocator();
+
     const path = ctx.env_map.get("PATH") orelse "";
 
     if (command_ctx.tokens.items.len == 0) return Loop{ .control = .handled };
@@ -77,8 +93,7 @@ pub fn @"type"(
         if (cmd != null) {
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
         } else {
-            if (try exe.find(ctx.io, ctx.allocator, path, arg)) |executable| {
-                defer executable.deinit();
+            if (try exe.find(ctx.io, arena_allocator, path, arg)) |executable| {
                 try ctx.stdout.print("{s} is {s}\n", .{ executable.name, executable.path });
             } else {
                 try ctx.stdout.print("{s}: not found\n", .{arg});

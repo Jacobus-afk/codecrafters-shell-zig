@@ -53,6 +53,7 @@ pub fn main(init: std.process.Init) !void {
         const loop = try executeCommand(
             &lexer,
             ctx.io,
+            ctx.stderr,
             ctx.allocator,
             &parseher,
         );
@@ -73,17 +74,18 @@ pub fn main(init: std.process.Init) !void {
 pub fn executeCommand(
     lexer: *Lexer,
     io: std.Io,
+    stderr: *std.Io.Writer,
     allocator: std.mem.Allocator,
     parseher: *Parser,
 ) !Loop {
     // TODO: handle multiple commands in the loop.. returns wont work
-    for (parseher.commands.items) |*command| {
-        switch (command.type) {
+    for (parseher.commands.items) |*cmd| {
+        switch (cmd.type) {
             .empty => return Loop{ .control = .handled },
             .builtin => {
-                switch (command.builtin_type) {
+                switch (cmd.builtin_type) {
                     .exit => return Loop{ .control = .exit },
-                    .echo => return builtin_cmds.echo(lexer.ctx, lexer.args_string),
+                    .echo => return builtin_cmds.echo(cmd),
                     .type => return builtin_cmds.type(lexer),
                     .pwd => return builtin_cmds.pwd(lexer.ctx),
                     .cd => return builtin_cmds.cd(lexer),
@@ -93,7 +95,8 @@ pub fn executeCommand(
             .executable => return runExecutable(
                 io,
                 allocator,
-                command,
+                stderr,
+                cmd,
             ),
             .notfound => return Loop{ .control = .notfound },
             else => return Loop{ .control = .unknown },
@@ -105,9 +108,10 @@ pub fn executeCommand(
 pub fn runExecutable(
     io: std.Io,
     allocator: std.mem.Allocator,
-    command: *Command,
+    stderr: *std.Io.Writer,
+    cmd: *Command,
 ) !Loop {
-    const exe = command.executable orelse return Loop{ .control = .unknown };
+    const exe = cmd.executable orelse return Loop{ .control = .unknown };
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -116,7 +120,7 @@ pub fn runExecutable(
     var args_list = std.ArrayList([]const u8).empty;
     try args_list.append(allocator, exe.name);
 
-    for (command.arguments.items) |argument| {
+    for (cmd.arguments.items) |argument| {
         try args_list.append(arena_allocator, argument);
     }
 
@@ -135,6 +139,9 @@ pub fn runExecutable(
     defer arena_allocator.free(result.stdout);
     defer arena_allocator.free(result.stderr);
 
-    try command.stdout_writer(result.stdout);
+    try cmd.stdout_writer(result.stdout);
+    if (result.stderr.len > 0) {
+        try stderr.print("{s}", .{result.stderr});
+    }
     return Loop{ .control = .handled };
 }

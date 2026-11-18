@@ -12,11 +12,13 @@ const Token = @import("lexer.zig").Token;
 pub const Command = struct {
     io: std.Io,
     stdout: *std.Io.Writer,
+    arena: ?std.heap.ArenaAllocator = null,
     string: []const u8 = "",
     type: CommandType = .unknown,
     builtin_type: BuiltinType = .unknown,
     executable: ?exe.Executable = null,
     arguments: std.ArrayList([]const u8) = .empty,
+    args_string: []const u8 = "",
     filepath: ?[]const u8 = null,
     // stdout_file: ?std.Io.File = null,
     // stdout_writer: ?std.Io.File.Writer = null,
@@ -28,35 +30,53 @@ pub const Command = struct {
         path: []const u8,
         string: []const u8,
     ) !Command {
+        const arena = std.heap.ArenaAllocator.init(allocator);
         var cmd = Command{
             .io = io,
-            .string = string,
             .stdout = stdout,
+            .arena = arena,
+            .string = string,
         };
 
-        try cmd.handleCommandPermutations(io, allocator, path);
+        try cmd.handleCommandPermutations(io, path);
         return cmd;
     }
 
     fn handleCommandPermutations(
         self: *Command,
         io: std.Io,
-        allocator: std.mem.Allocator,
         path: []const u8,
     ) !void {
+        const arena_allocator = self.arena.?.allocator();
         if (std.meta.stringToEnum(BuiltinType, self.string)) |cmd_enum| {
             self.type = .builtin;
             self.builtin_type = cmd_enum;
             return;
         }
 
-        if (try exe.find(io, allocator, path, self.string)) |executable| {
+        if (try exe.find(io, arena_allocator, path, self.string)) |executable| {
             self.type = .executable;
             self.executable = executable;
             return;
         }
 
         self.type = .notfound;
+    }
+
+    pub fn buildArgsString(self: *Command) !void {
+        const arena_allocator = self.arena.?.allocator();
+        var parsed_args_string = std.ArrayList(u8).empty;
+        if (self.arguments.items.len < 1) return;
+
+        try parsed_args_string.appendSlice(arena_allocator, self.arguments.items[0]);
+        var idx: usize = 1;
+        while (idx < self.arguments.items.len) : (idx += 1) {
+            try parsed_args_string.append(arena_allocator, ' ');
+            try parsed_args_string.appendSlice(arena_allocator, self.arguments.items[idx]);
+        }
+        try parsed_args_string.append(arena_allocator, '\n');
+
+        self.args_string = try parsed_args_string.toOwnedSlice(arena_allocator);
     }
 
     pub fn stdout_writer(self: *Command, result: []const u8) !void {
@@ -79,8 +99,12 @@ pub const Command = struct {
     }
 
     pub fn deinit(self: *Command) void {
-        if (self.executable) |*executable| {
-            executable.deinit();
+        // if (self.executable) |*executable| {
+        //     executable.deinit();
+        // }
+
+        if (self.arena) |arena| {
+            arena.deinit();
         }
 
         // if (self.stdout_file) |file| {
@@ -169,6 +193,10 @@ pub const Parser = struct {
                 },
             }
             prev_token = token.type;
+        }
+
+        for (self.commands.items) |*cmd| {
+            try cmd.buildArgsString();
         }
     }
 
