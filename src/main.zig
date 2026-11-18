@@ -47,13 +47,12 @@ pub fn main(init: std.process.Init) !void {
         );
         defer parseher.deinit();
         // std.debug.print("{any}\n", .{lexer.tokens.items});
-        // std.debug.print("{any}\n", .{parseher.commands.items[0]});
+        // std.debug.print("{any} {any}\n", .{parseher.commands.items[0].string, parseher.commands.items[0].arguments.items});
         // TODO: executor
 
         const loop = try executeCommand(
             &lexer,
             ctx.io,
-            ctx.stdout,
             ctx.allocator,
             &parseher,
         );
@@ -74,12 +73,11 @@ pub fn main(init: std.process.Init) !void {
 pub fn executeCommand(
     lexer: *Lexer,
     io: std.Io,
-    stdout: *std.Io.Writer,
     allocator: std.mem.Allocator,
     parseher: *Parser,
 ) !Loop {
     // TODO: handle multiple commands in the loop.. returns wont work
-    for (parseher.commands.items) |command| {
+    for (parseher.commands.items) |*command| {
         switch (command.type) {
             .empty => return Loop{ .control = .handled },
             .builtin => {
@@ -94,7 +92,6 @@ pub fn executeCommand(
             },
             .executable => return runExecutable(
                 io,
-                stdout,
                 allocator,
                 command,
             ),
@@ -107,9 +104,8 @@ pub fn executeCommand(
 
 pub fn runExecutable(
     io: std.Io,
-    stdout: *std.Io.Writer,
     allocator: std.mem.Allocator,
-    command: Command,
+    command: *Command,
 ) !Loop {
     const exe = command.executable orelse return Loop{ .control = .unknown };
 
@@ -139,7 +135,6 @@ pub fn runExecutable(
     defer arena_allocator.free(result.stdout);
     defer arena_allocator.free(result.stderr);
 
-    const writer = command.stdout orelse stdout;
-    try writer.print("{s}", .{result.stdout});
+    try command.stdout_writer(result.stdout);
     return Loop{ .control = .handled };
 }

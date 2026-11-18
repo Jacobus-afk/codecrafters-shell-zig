@@ -7,7 +7,7 @@ const BuiltinType = sys.BuiltinType;
 const CommandType = sys.CommandType;
 const TokenType = sys.TokenType;
 
-const ArgState = enum { single_quoted, double_quoted, separator, normal, escaped };
+const ArgState = enum { single_quoted, double_quoted, separator, normal, escaped, redirected };
 
 pub const Token = struct {
     type: TokenType = .argument,
@@ -70,9 +70,9 @@ pub const Lexer = struct {
                     .string = try parsed_arg.toOwnedSlice(arena_allocator),
                 };
 
-                if (self.tokens.items.len == 0) {
-                    arg.type = .command;
-                }
+                if (self.tokens.items.len == 0) arg.type = .command;
+
+                if (prev_arg_state == .redirected) arg.type = .redirection;
 
                 try self.tokens.append(arena_allocator, arg);
             } else {
@@ -84,9 +84,10 @@ pub const Lexer = struct {
             var arg = Token{
                 .string = try parsed_arg.toOwnedSlice(arena_allocator),
             };
-            if (self.tokens.items.len == 0) {
-                arg.type = .command;
-            }
+
+            if (self.tokens.items.len == 0) arg.type = .command;
+
+            if (prev_arg_state == .redirected) arg.type = .redirection;
 
             try self.tokens.append(arena_allocator, arg);
         }
@@ -116,11 +117,12 @@ pub const Lexer = struct {
 
             return .{ .skip_character = false };
         }
+        prev_arg_state.* = arg_state.*;
         switch (char) {
             '\\' => {
                 if (arg_state.* == .single_quoted) return .{ .skip_character = false };
 
-                prev_arg_state.* = arg_state.*;
+                // prev_arg_state.* = arg_state.*;
                 arg_state.* = .escaped;
                 return .{ .skip_character = true };
             },
@@ -155,14 +157,18 @@ pub const Lexer = struct {
             },
 
             ' ', '\n', '\t' => {
-                // std.debug.print("got a separator", .{});
-                if (arg_state.* == .separator) return .{ .skip_character = true };
-
-                if (arg_state.* == .single_quoted or arg_state.* == .double_quoted) {
-                    return .{ .skip_character = false };
+                switch (arg_state.*) {
+                    .separator => return .{ .skip_character = true },
+                    .single_quoted, .double_quoted => return .{ .skip_character = false },
+                    else => arg_state.* = .separator,
                 }
+            },
 
-                arg_state.* = .separator;
+            '>' => {
+                switch (arg_state.*) {
+                    .single_quoted, .double_quoted, .escaped => return .{ .skip_character = false },
+                    else => arg_state.* = .redirected,
+                }
             },
 
             else => {
