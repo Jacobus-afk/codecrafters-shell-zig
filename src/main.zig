@@ -41,6 +41,7 @@ pub fn main(init: std.process.Init) !void {
         var parseher = try Parser.init(
             ctx.io,
             ctx.stdout,
+            ctx.stderr,
             ctx.allocator,
             ctx.env_map,
             lexer.tokens,
@@ -53,7 +54,7 @@ pub fn main(init: std.process.Init) !void {
         const loop = try executeCommand(
             &lexer,
             ctx.io,
-            ctx.stderr,
+            // ctx.stderr,
             ctx.allocator,
             &parseher,
         );
@@ -74,7 +75,7 @@ pub fn main(init: std.process.Init) !void {
 pub fn executeCommand(
     lexer: *Lexer,
     io: std.Io,
-    stderr: *std.Io.Writer,
+    // stderr: *std.Io.Writer,
     allocator: std.mem.Allocator,
     parseher: *Parser,
 ) !Loop {
@@ -95,7 +96,7 @@ pub fn executeCommand(
             .executable => return runExecutable(
                 io,
                 allocator,
-                stderr,
+                // stderr,
                 cmd,
             ),
             .notfound => return Loop{ .control = .notfound },
@@ -108,7 +109,7 @@ pub fn executeCommand(
 pub fn runExecutable(
     io: std.Io,
     allocator: std.mem.Allocator,
-    stderr: *std.Io.Writer,
+    // stderr: *std.Io.Writer,
     cmd: *Command,
 ) !Loop {
     const exe = cmd.executable orelse return Loop{ .control = .unknown };
@@ -139,9 +140,10 @@ pub fn runExecutable(
     defer arena_allocator.free(result.stdout);
     defer arena_allocator.free(result.stderr);
 
-    try cmd.stdout_writer(result.stdout);
-    if (result.stderr.len > 0) {
-        try stderr.print("{s}", .{result.stderr});
-    }
+    try cmd.iowriter_out.?.write(result.stdout);
+    try cmd.iowriter_err.?.write(result.stderr);
+    // if (result.stderr.len > 0) {
+    //     try stderr.print("{s}", .{result.stderr});
+    // }
     return Loop{ .control = .handled };
 }

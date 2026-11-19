@@ -67,7 +67,8 @@ pub fn echo(
     //
     // try cmd.stdout.print("\n", .{});
 
-    try cmd.stdout_writer(cmd.args_string);
+    try cmd.iowriter_out.?.write(cmd.args_string);
+    try cmd.iowriter_err.?.write("");
 
     return .{ .control = .handled };
 }

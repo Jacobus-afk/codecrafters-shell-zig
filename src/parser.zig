@@ -9,9 +9,38 @@ const TokenType = sys.TokenType;
 
 const Token = @import("lexer.zig").Token;
 
+const Writer = struct {
+    io: std.Io,
+    iowriter: *std.Io.Writer,
+    filepath: ?[]const u8 = null,
+    redirected: bool = false,
+
+    pub fn write(self: *Writer, result: []const u8) !void {
+        const path = self.filepath orelse {
+            try self.iowriter.print("{s}", .{result});
+            return;
+        };
+        // TODO: return errors
+        if (path.len == 0) return;
+
+        var file: std.Io.File = undefined;
+        if (path[0] == std.fs.path.delimiter) {
+            file = try std.Io.Dir.createFileAbsolute(self.io, path, .{});
+        } else {
+            file = try std.Io.Dir.cwd().createFile(self.io, path, .{});
+        }
+        defer file.close(self.io);
+
+        try file.writePositionalAll(self.io, result, 0);
+    }
+};
+
 pub const Command = struct {
     io: std.Io,
-    stdout: *std.Io.Writer,
+    // stdout: *std.Io.Writer,
+    // stderr: *std.Io.Writer,
+    iowriter_out: ?Writer = null,
+    iowriter_err: ?Writer = null,
     arena: ?std.heap.ArenaAllocator = null,
     string: []const u8 = "",
     type: CommandType = .unknown,
@@ -19,13 +48,14 @@ pub const Command = struct {
     executable: ?exe.Executable = null,
     arguments: std.ArrayList([]const u8) = .empty,
     args_string: []const u8 = "",
-    filepath: ?[]const u8 = null,
+    // filepath: ?[]const u8 = null,
     // stdout_file: ?std.Io.File = null,
     // stdout_writer: ?std.Io.File.Writer = null,
 
     pub fn init(
         io: std.Io,
         stdout: *std.Io.Writer,
+        stderr: *std.Io.Writer,
         allocator: std.mem.Allocator,
         path: []const u8,
         string: []const u8,
@@ -33,7 +63,10 @@ pub const Command = struct {
         const arena = std.heap.ArenaAllocator.init(allocator);
         var cmd = Command{
             .io = io,
-            .stdout = stdout,
+            // .stdout = stdout,
+            // .stderr = stderr,
+            .iowriter_out = Writer{ .io = io, .iowriter = stdout },
+            .iowriter_err = Writer{ .io = io, .iowriter = stderr },
             .arena = arena,
             .string = string,
         };
@@ -79,24 +112,24 @@ pub const Command = struct {
         self.args_string = try parsed_args_string.toOwnedSlice(arena_allocator);
     }
 
-    pub fn stdout_writer(self: *Command, result: []const u8) !void {
-        const path = self.filepath orelse {
-            try self.stdout.print("{s}", .{result});
-            return;
-        };
-        // TODO: return errors
-        if (path.len == 0) return;
-
-        var file: std.Io.File = undefined;
-        if (path[0] == std.fs.path.delimiter) {
-            file = try std.Io.Dir.createFileAbsolute(self.io, path, .{});
-        } else {
-            file = try std.Io.Dir.cwd().createFile(self.io, path, .{});
-        }
-        defer file.close(self.io);
-
-        try file.writePositionalAll(self.io, result, 0);
-    }
+    // pub fn stdout_writer(self: *Command, result: []const u8) !void {
+    //     const path = self.filepath orelse {
+    //         try self.stdout.print("{s}", .{result});
+    //         return;
+    //     };
+    //     // TODO: return errors
+    //     if (path.len == 0) return;
+    //
+    //     var file: std.Io.File = undefined;
+    //     if (path[0] == std.fs.path.delimiter) {
+    //         file = try std.Io.Dir.createFileAbsolute(self.io, path, .{});
+    //     } else {
+    //         file = try std.Io.Dir.cwd().createFile(self.io, path, .{});
+    //     }
+    //     defer file.close(self.io);
+    //
+    //     try file.writePositionalAll(self.io, result, 0);
+    // }
 
     pub fn deinit(self: *Command) void {
         // if (self.executable) |*executable| {
@@ -121,6 +154,7 @@ pub const Command = struct {
 pub const Parser = struct {
     io: std.Io,
     stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
     arena: std.heap.ArenaAllocator,
     env_map: *std.process.Environ.Map,
     commands: std.ArrayList(Command) = .empty,
@@ -128,6 +162,7 @@ pub const Parser = struct {
     pub fn init(
         io: std.Io,
         stdout: *std.Io.Writer,
+        stderr: *std.Io.Writer,
         allocator: std.mem.Allocator,
         env_map: *std.process.Environ.Map,
         tokens: std.ArrayList(Token),
@@ -137,6 +172,7 @@ pub const Parser = struct {
         var parser = Parser{
             .io = io,
             .stdout = stdout,
+            .stderr = stderr,
             .arena = arena,
             .env_map = env_map,
         };
@@ -152,7 +188,8 @@ pub const Parser = struct {
         if (tokens.items.len == 0) {
             const cmd = Command{
                 .io = self.io,
-                .stdout = self.stdout,
+                // .stdout = self.stdout,
+                // .stderr = self.stderr,
                 .type = .empty,
             };
             try self.commands.append(arena_allocator, cmd);
@@ -166,27 +203,40 @@ pub const Parser = struct {
                     const cmd = try Command.init(
                         self.io,
                         self.stdout,
+                        self.stderr,
                         arena_allocator,
                         path,
                         token.string,
                     );
                     try self.commands.append(arena_allocator, cmd);
                 },
-                .redirection => {},
+
+                .redirection => {
+                    const cmd = self.commands.lastPtr() orelse {
+                        const cmd = Command{ .io = self.io, .type = .unknown };
+                        try self.commands.append(arena_allocator, cmd);
+                        return;
+                    };
+
+                    if (token.string.len > 0 and token.string[0] == '2') {
+                        cmd.iowriter_err.?.redirected = true;
+                    } else {
+                        cmd.iowriter_out.?.redirected = true;
+                    }
+                },
+
                 .argument => {
                     if (self.commands.lastPtr()) |cmd| {
                         if (prev_token == .redirection) {
-                            cmd.filepath = token.string;
+                            if (cmd.iowriter_out.?.redirected) cmd.iowriter_out.?.filepath = token.string;
+                            if (cmd.iowriter_err.?.redirected) cmd.iowriter_err.?.filepath = token.string;
+                            // cmd.filepath = token.string;
                         } else {
                             try cmd.arguments.append(arena_allocator, token.string);
                         }
                     } else {
                         // shouldnt get here without atleast an existing Command object
-                        const cmd = Command{
-                            .io = self.io,
-                            .stdout = self.stdout,
-                            .type = .unknown,
-                        };
+                        const cmd = Command{ .io = self.io, .type = .unknown };
                         try self.commands.append(arena_allocator, cmd);
                         return;
                     }
