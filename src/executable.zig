@@ -3,18 +3,18 @@ const std = @import("std");
 const System = @import("system.zig").System;
 
 pub const Executable = struct {
-    // allocator: std.mem.Allocator,
+    allocator: std.mem.Allocator,
     name: []const u8,
     path: []const u8,
 
-    // pub fn deinit(self: Executable) void {
-    //     self.allocator.free(self.path);
-    // }
+    pub fn deinit(self: Executable) void {
+        self.allocator.free(self.path);
+    }
 };
 
 pub fn find(
     io: std.Io,
-    allocator: std.mem.Allocator, 
+    allocator: std.mem.Allocator,
     path: []const u8,
     target: []const u8,
 ) !?Executable {
@@ -33,7 +33,7 @@ pub fn find(
         if (file_stats.kind == .file and (@backingInt(file_stats.permissions) & 0o111) != 0) {
             owned = false;
             return .{
-                // .allocator = allocator,
+                .allocator = allocator,
                 .name = target,
                 .path = cmd_path,
             };

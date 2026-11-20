@@ -95,6 +95,7 @@ pub fn @"type"(
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
         } else {
             if (try exe.find(ctx.io, arena_allocator, path, arg)) |executable| {
+                defer executable.deinit();
                 try ctx.stdout.print("{s} is {s}\n", .{ executable.name, executable.path });
             } else {
                 try ctx.stdout.print("{s}: not found\n", .{arg});

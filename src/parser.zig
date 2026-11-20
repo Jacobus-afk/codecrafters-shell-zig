@@ -9,36 +9,78 @@ const TokenType = sys.TokenType;
 
 const Token = @import("lexer.zig").Token;
 
+const Mode = enum { passthrough, redirect, append };
+
 const Writer = struct {
     io: std.Io,
     iowriter: *std.Io.Writer,
     filepath: ?[]const u8 = null,
-    redirected: bool = false,
+    mode: Mode = .passthrough,
 
     pub fn write(self: *Writer, result: []const u8) !void {
-        const path = self.filepath orelse {
+        if (self.mode == .passthrough) {
             try self.iowriter.print("{s}", .{result});
             return;
-        };
+        }
         // TODO: return errors
-        if (path.len == 0) return;
+        const path = self.filepath orelse return;
 
         var file: std.Io.File = undefined;
-        if (path[0] == std.fs.path.delimiter) {
-            file = try std.Io.Dir.createFileAbsolute(self.io, path, .{});
-        } else {
-            file = try std.Io.Dir.cwd().createFile(self.io, path, .{});
-        }
-        defer file.close(self.io);
 
-        try file.writePositionalAll(self.io, result, 0);
+        if (self.mode == .redirect) {
+            file = try createFile(self.io, path);
+            defer file.close(self.io);
+
+            try file.writePositionalAll(self.io, result, 0);
+        }
+
+        if (self.mode == .append) {
+            file = try appendFile(self.io, path);
+            defer file.close(self.io);
+            const length = try file.length(self.io);
+
+            try file.writePositionalAll(self.io, result, length);
+        }
+
+        // TODO: return error? shouldnt get here
+    }
+
+    fn createFile(io: std.Io, path: []const u8) !std.Io.File {
+        var file: std.Io.File = undefined;
+        if (path[0] == std.fs.path.delimiter) {
+            file = try std.Io.Dir.createFileAbsolute(io, path, .{});
+        } else {
+            file = try std.Io.Dir.cwd().createFile(io, path, .{});
+        }
+        return file;
+    }
+
+    fn openFile(io: std.Io, path: []const u8) !std.Io.File {
+        var file: std.Io.File = undefined;
+        if (path[0] == std.fs.path.delimiter) {
+            file = try std.Io.Dir.openFileAbsolute(io, path, .{ .mode = .write_only });
+        } else {
+            file = try std.Io.Dir.cwd().openFile(io, path, .{ .mode = .write_only });
+        }
+        return file;
+    }
+
+    fn appendFile(io: std.Io, path: []const u8) !std.Io.File {
+        if (openFile(io, path)) |file| {
+            return file;
+        } else |err| switch (err) {
+            std.Io.File.OpenError.FileNotFound => {
+                return try createFile(io, path);
+            },
+            else => |leftover_err| return leftover_err,
+        }
     }
 };
 
 pub const Command = struct {
     io: std.Io,
-    // stdout: *std.Io.Writer,
-    // stderr: *std.Io.Writer,
+    // TODO: these fieldnames could probably be better named
+    // but to what?
     iowriter_out: ?Writer = null,
     iowriter_err: ?Writer = null,
     arena: ?std.heap.ArenaAllocator = null,
@@ -48,9 +90,6 @@ pub const Command = struct {
     executable: ?exe.Executable = null,
     arguments: std.ArrayList([]const u8) = .empty,
     args_string: []const u8 = "",
-    // filepath: ?[]const u8 = null,
-    // stdout_file: ?std.Io.File = null,
-    // stdout_writer: ?std.Io.File.Writer = null,
 
     pub fn init(
         io: std.Io,
@@ -63,8 +102,6 @@ pub const Command = struct {
         const arena = std.heap.ArenaAllocator.init(allocator);
         var cmd = Command{
             .io = io,
-            // .stdout = stdout,
-            // .stderr = stderr,
             .iowriter_out = Writer{ .io = io, .iowriter = stdout },
             .iowriter_err = Writer{ .io = io, .iowriter = stderr },
             .arena = arena,
@@ -112,37 +149,10 @@ pub const Command = struct {
         self.args_string = try parsed_args_string.toOwnedSlice(arena_allocator);
     }
 
-    // pub fn stdout_writer(self: *Command, result: []const u8) !void {
-    //     const path = self.filepath orelse {
-    //         try self.stdout.print("{s}", .{result});
-    //         return;
-    //     };
-    //     // TODO: return errors
-    //     if (path.len == 0) return;
-    //
-    //     var file: std.Io.File = undefined;
-    //     if (path[0] == std.fs.path.delimiter) {
-    //         file = try std.Io.Dir.createFileAbsolute(self.io, path, .{});
-    //     } else {
-    //         file = try std.Io.Dir.cwd().createFile(self.io, path, .{});
-    //     }
-    //     defer file.close(self.io);
-    //
-    //     try file.writePositionalAll(self.io, result, 0);
-    // }
-
     pub fn deinit(self: *Command) void {
-        // if (self.executable) |*executable| {
-        //     executable.deinit();
-        // }
-
-        if (self.arena) |arena| {
+        if (self.arena) |*arena| {
             arena.deinit();
         }
-
-        // if (self.stdout_file) |file| {
-        //     file.close(self.io.?);
-        // }
     }
 };
 
@@ -186,12 +196,7 @@ pub const Parser = struct {
         const arena_allocator = self.arena.allocator();
 
         if (tokens.items.len == 0) {
-            const cmd = Command{
-                .io = self.io,
-                // .stdout = self.stdout,
-                // .stderr = self.stderr,
-                .type = .empty,
-            };
+            const cmd = Command{ .io = self.io, .type = .empty };
             try self.commands.append(arena_allocator, cmd);
             return;
         }
@@ -218,19 +223,26 @@ pub const Parser = struct {
                         return;
                     };
 
-                    if (token.string.len > 0 and token.string[0] == '2') {
-                        cmd.iowriter_err.?.redirected = true;
-                    } else {
-                        cmd.iowriter_out.?.redirected = true;
+                    const redirections = enum { @">", @"1>", @"2>", @">>", @"1>>", @"2>>" };
+
+                    const str_enum = std.meta.stringToEnum(redirections, token.string) orelse {
+                        cmd.type = .unknown;
+                        return;
+                    };
+
+                    switch (str_enum) {
+                        .@">", .@"1>" => cmd.iowriter_out.?.mode = .redirect,
+                        .@"2>" => cmd.iowriter_err.?.mode = .redirect,
+                        .@">>", .@"1>>" => cmd.iowriter_out.?.mode = .append,
+                        .@"2>>" => cmd.iowriter_err.?.mode = .append,
                     }
                 },
 
                 .argument => {
                     if (self.commands.lastPtr()) |cmd| {
                         if (prev_token == .redirection) {
-                            if (cmd.iowriter_out.?.redirected) cmd.iowriter_out.?.filepath = token.string;
-                            if (cmd.iowriter_err.?.redirected) cmd.iowriter_err.?.filepath = token.string;
-                            // cmd.filepath = token.string;
+                            if (cmd.iowriter_out.?.mode != .passthrough) cmd.iowriter_out.?.filepath = token.string;
+                            if (cmd.iowriter_err.?.mode != .passthrough) cmd.iowriter_err.?.filepath = token.string;
                         } else {
                             try cmd.arguments.append(arena_allocator, token.string);
                         }
@@ -257,19 +269,3 @@ pub const Parser = struct {
         self.arena.deinit();
     }
 };
-
-// fn updateFileDescriptor(cmd: *Command, path: []const u8) !void {
-//     if (path.len == 0) return;
-//     const io = cmd.io orelse return;
-//     // absolute path
-//     var file: std.Io.File = undefined;
-//     if (path[0] == std.fs.path.delimiter) {
-//         file = try std.Io.Dir.createFileAbsolute(io, path, .{});
-//     } else {
-//         file = try std.Io.Dir.cwd().createFile(io, path, .{});
-//     }
-//     var file_writer = file.writer(io, &.{});
-//     cmd.*.stdout_file = file;
-//     cmd.*.stdout_writer = file_writer;
-//     cmd.*.stdout = &file_writer.interface;
-// }
