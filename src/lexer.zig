@@ -120,40 +120,41 @@ pub const Lexer = struct {
         prev_arg_state.* = arg_state.*;
         switch (char) {
             '\\' => {
-                if (arg_state.* == .single_quoted) return .{ .skip_character = false };
-
-                // prev_arg_state.* = arg_state.*;
-                arg_state.* = .escaped;
-                return .{ .skip_character = true };
+                switch (arg_state.*) {
+                    .single_quoted => return .{ .skip_character = false },
+                    else => {
+                        arg_state.* = .escaped;
+                        return .{ .skip_character = true };
+                    },
+                }
             },
 
             '"' => {
-                if (arg_state.* == .single_quoted) {
-                    return .{ .skip_character = false };
+                switch (arg_state.*) {
+                    .single_quoted => return .{ .skip_character = false },
+                    .double_quoted => {
+                        arg_state.* = .normal;
+                        return .{ .skip_character = true };
+                    },
+                    else => {
+                        arg_state.* = .double_quoted;
+                        return .{ .skip_character = true };
+                    },
                 }
-
-                if (arg_state.* != .double_quoted) {
-                    arg_state.* = .double_quoted;
-                    // bump the char iteration. we dont want to store the "
-                    return .{ .skip_character = true };
-                }
-
-                arg_state.* = .normal;
-                return .{ .skip_character = true };
             },
 
             '\'' => {
-                if (arg_state.* == .double_quoted) {
-                    return .{ .skip_character = false };
+                switch (arg_state.*) {
+                    .double_quoted => return .{ .skip_character = false },
+                    .single_quoted => {
+                        arg_state.* = .normal;
+                        return .{ .skip_character = true };
+                    },
+                    else => {
+                        arg_state.* = .single_quoted;
+                        return .{ .skip_character = true };
+                    },
                 }
-
-                if (arg_state.* != .single_quoted) {
-                    arg_state.* = .single_quoted;
-                    return .{ .skip_character = true };
-                }
-
-                arg_state.* = .normal;
-                return .{ .skip_character = true };
             },
 
             ' ', '\n', '\t' => {
