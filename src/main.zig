@@ -29,11 +29,13 @@ pub fn main(init: std.process.Init) !void {
     };
 
     while (true) {
+        lnoise.linenoiseSetMultiLine(1);
         const line = lnoise.linenoise("$ ");
         defer lnoise.free(line);
         if (line == null) break;
+        if (line[0] == '\x00') continue;
         // if (line[0] != '\x00' and line[0] != '/') {
-        //     std.debug.print("{s}\n", .{line});
+        // std.debug.print("{s}\n", .{line});
         // }
 
         // try ctx.stdout.print("$ ", .{});
