@@ -1,4 +1,5 @@
 const std = @import("std");
+const lnoise = @import("linenoise");
 
 const parser = @import("parser.zig");
 const Parser = parser.Parser;
@@ -28,13 +29,20 @@ pub fn main(init: std.process.Init) !void {
     };
 
     while (true) {
-        try ctx.stdout.print("$ ", .{});
+        const line = lnoise.linenoise("$ ");
+        defer lnoise.free(line);
+        if (line == null) break;
+        // if (line[0] != '\x00' and line[0] != '/') {
+        //     std.debug.print("{s}\n", .{line});
+        // }
 
-        const command = try ctx.stdin.takeDelimiter('\n') orelse break;
+        // try ctx.stdout.print("$ ", .{});
+
+        // const command = try ctx.stdin.takeDelimiter('\n') orelse break;
         // probably this for multiline?
         // const command = try ctx.stdin.takeDelimiterInclusive('\n');
 
-        var lexer = try Lexer.init(&ctx, command);
+        var lexer = try Lexer.init(&ctx, std.mem.span(line));
         defer lexer.deinit();
 
         // TODO: parseher, i barely know her
@@ -62,10 +70,10 @@ pub fn main(init: std.process.Init) !void {
             .exit => break,
             .handled => continue,
             .notfound => {
-                try ctx.stdout.print("{s}: command not found\n", .{command});
+                try ctx.stdout.print("{s}: command not found\n", .{line});
             },
             else => {
-                try ctx.stderr.print("{s}: unknown state. shouldnt get here\n", .{command});
+                try ctx.stderr.print("{s}: unknown state. shouldnt get here\n", .{line});
             },
         }
     }

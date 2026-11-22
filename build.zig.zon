@@ -20,6 +20,10 @@
             .url = "git+https://github.com/Jacobus-afk/linenoise-zig.git#9d1c3035d880d7763608ad48317e93aa9be5de5a",
             .hash = "linenoise_zig-0.0.0-A6jwLzETAADgI9S_fs-RXhKkJbYnknB1PFUcrQA8uadn",
         },
+        .translate_c = .{
+            .url = "git+https://codeberg.org/ziglang/translate-c?ref=zig-0.17.x#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
+            .hash = "translate_c-2.0.2-Q_BUWvBNBwDnyehSiuAJmdFcMYHYGA-Jc3KiYdrV2Dqx",
+        },
     },
     .paths = .{
         // This makes *all* files, recursively, included in this package. It is generally
