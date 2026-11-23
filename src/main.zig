@@ -84,36 +84,35 @@ pub fn main(init: std.process.Init) !void {
 
 fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.c) void {
     // TODO: implement trie
-    if (buf[0] != 'e') return;
-    // std.debug.print("completion called! buf: {s}\n", .{buf});
+    // if (buf[0] != 'e') return;
 
-    // var idx: usize = 0;
-    // while (buf[idx] != '\x00') : (idx += 1) {}
-    // std.debug.print("idx: {any}\n", .{idx});
-    const idx = std.mem.len(buf);
-    switch (idx) {
-        1 => {
-            lnoise.linenoiseAddCompletion(lc, "echo ");
-            lnoise.linenoiseAddCompletion(lc, "exit ");
-        },
+    const input = std.mem.span(buf);
 
-        2 => {
-            // std.debug.print("2 - {any}", .{buf[idx-1]});
-            if (buf[idx-1] == 'c') lnoise.linenoiseAddCompletion(lc, "echo ");
-            if (buf[idx-1] == 'x') lnoise.linenoiseAddCompletion(lc, "exit ");
-        },
-
-        3 => {
-            if (buf[idx-1] == 'h') lnoise.linenoiseAddCompletion(lc, "echo ");
-            if (buf[idx-1] == 'i') lnoise.linenoiseAddCompletion(lc, "exit ");
-        },
-
-        else => return,
+    inline for (comptime std.enums.values(sys.BuiltinType)) |cmd| {
+        if (std.mem.startsWith(u8, cmd.name(), input)) {
+            lnoise.linenoiseAddCompletion(lc, cmd.name());
+        }
     }
-    // while (buf[idx] != '\x00') : (idx += 1) {}
-    // if (buf[0] == 'e') {
-    //     lnoise.linenoiseAddCompletion(lc, "echo");
-    //     lnoise.linenoiseAddCompletion(lc, "exit");
+
+   // const idx = std.mem.len(buf);
+    // switch (idx) {
+    //     1 => {
+    //         lnoise.linenoiseAddCompletion(lc, "echo ");
+    //         lnoise.linenoiseAddCompletion(lc, "exit ");
+    //     },
+    //
+    //     2 => {
+    //         // std.debug.print("2 - {any}", .{buf[idx-1]});
+    //         if (buf[idx - 1] == 'c') lnoise.linenoiseAddCompletion(lc, "echo ");
+    //         if (buf[idx - 1] == 'x') lnoise.linenoiseAddCompletion(lc, "exit ");
+    //     },
+    //
+    //     3 => {
+    //         if (buf[idx - 1] == 'h') lnoise.linenoiseAddCompletion(lc, "echo ");
+    //         if (buf[idx - 1] == 'i') lnoise.linenoiseAddCompletion(lc, "exit ");
+    //     },
+    //
+    //     else => return,
     // }
 }
 

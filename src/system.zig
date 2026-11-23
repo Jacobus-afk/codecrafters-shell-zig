@@ -2,12 +2,22 @@ const std = @import("std");
 
 const LoopControls = enum { exit, handled, notfound, unknown };
 
-pub const BuiltinType = enum { exit, echo, type, pwd, cd, unknown };
+pub const BuiltinType = enum {
+    exit,
+    echo,
+    type,
+    pwd,
+    cd,
+    unknown,
+
+    pub fn name(self: BuiltinType) [:0]const u8 {
+        return @tagName(self);
+    }
+};
 
 pub const TokenType = enum { command, argument, redirection };
 
 pub const CommandType = enum { builtin, executable, notfound, empty, unknown };
-
 
 pub const Loop = struct {
     control: LoopControls,
@@ -21,4 +31,3 @@ pub const System = struct {
     io: std.Io,
     env_map: *std.process.Environ.Map,
 };
-
