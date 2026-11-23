@@ -84,36 +84,21 @@ pub fn main(init: std.process.Init) !void {
 
 fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.c) void {
     // TODO: implement trie
-    // if (buf[0] != 'e') return;
 
     const input = std.mem.span(buf);
 
     inline for (comptime std.enums.values(sys.BuiltinType)) |cmd| {
         if (std.mem.startsWith(u8, cmd.name(), input)) {
-            lnoise.linenoiseAddCompletion(lc, cmd.name());
+            var printbuf: [64]u8 = undefined;
+            const cmd_space = std.mem.printSentinel(
+                &printbuf,
+                "{s} ",
+                .{cmd.name()},
+                0,
+            ) catch return;
+            lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
         }
     }
-
-   // const idx = std.mem.len(buf);
-    // switch (idx) {
-    //     1 => {
-    //         lnoise.linenoiseAddCompletion(lc, "echo ");
-    //         lnoise.linenoiseAddCompletion(lc, "exit ");
-    //     },
-    //
-    //     2 => {
-    //         // std.debug.print("2 - {any}", .{buf[idx-1]});
-    //         if (buf[idx - 1] == 'c') lnoise.linenoiseAddCompletion(lc, "echo ");
-    //         if (buf[idx - 1] == 'x') lnoise.linenoiseAddCompletion(lc, "exit ");
-    //     },
-    //
-    //     3 => {
-    //         if (buf[idx - 1] == 'h') lnoise.linenoiseAddCompletion(lc, "echo ");
-    //         if (buf[idx - 1] == 'i') lnoise.linenoiseAddCompletion(lc, "exit ");
-    //     },
-    //
-    //     else => return,
-    // }
 }
 
 pub fn executeCommand(
