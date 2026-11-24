@@ -1,17 +1,21 @@
 const std = @import("std");
 const lnoise = @import("linenoise");
 
-const parser = @import("parser.zig");
-const Parser = parser.Parser;
-const Command = parser.Command;
-
-const Lexer = @import("lexer.zig").Lexer;
-
 const sys = @import("system.zig");
 const System = sys.System;
 const Loop = sys.Loop;
 
+const ExecutableList = @import("executable.zig").ExecutableList;
+
+const Lexer = @import("lexer.zig").Lexer;
+
+const parser = @import("parser.zig");
+const Parser = parser.Parser;
+const Command = parser.Command;
+
 const builtin_cmds = @import("builtin_cmds.zig");
+
+var g_exe_list: *ExecutableList = undefined;
 
 pub fn main(init: std.process.Init) !void {
     var stdin_buffer: [4096]u8 = undefined;
@@ -27,6 +31,17 @@ pub fn main(init: std.process.Init) !void {
         .io = init.io,
         .env_map = init.environ_map,
     };
+
+    var exe_list = try ExecutableList.init(
+        ctx.io,
+        ctx.allocator,
+        ctx.env_map.get("PATH") orelse "",
+    );
+    // for (exe_list.names.items) |name| {
+    //     std.debug.print("{s}\n", .{name});
+    // }
+    defer exe_list.deinit();
+    g_exe_list = &exe_list;
 
     while (true) {
         lnoise.linenoiseSetMultiLine(1);
@@ -99,6 +114,19 @@ fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.
             lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
         }
     }
+
+    for (g_exe_list.names.items) |exe_cmd| {
+        if (std.mem.startsWith(u8, exe_cmd, input)) {
+            var printbuf: [64]u8 = undefined;
+            const cmd_space = std.mem.printSentinel(
+                &printbuf,
+                "{s} ",
+                .{exe_cmd},
+                0,
+            ) catch return;
+            lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
+        }
+    }
 }
 
 pub fn executeCommand(
@@ -145,7 +173,7 @@ pub fn runExecutable(
     const arena_allocator = arena.allocator();
 
     var args_list = std.ArrayList([]const u8).empty;
-    try args_list.append(allocator, exe.name);
+    try args_list.append(arena_allocator, exe.name);
 
     for (cmd.arguments.items) |argument| {
         try args_list.append(arena_allocator, argument);

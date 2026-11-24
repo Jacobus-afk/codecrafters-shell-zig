@@ -12,6 +12,55 @@ pub const Executable = struct {
     }
 };
 
+pub const ExecutableList = struct {
+    names: std.ArrayList([]const u8) = .empty,
+    arena: std.heap.ArenaAllocator,
+
+    pub fn init(
+        io: std.Io,
+        allocator: std.mem.Allocator,
+        path: []const u8,
+    ) !ExecutableList {
+        const arena = std.heap.ArenaAllocator.init(allocator);
+        var exe_list = ExecutableList{ .arena = arena };
+        const arena_allocator = exe_list.arena.allocator();
+
+        var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
+        while (iter_path.next()) |dir_path| {
+            const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{ .iterate = true }) catch continue;
+            var iter_dir = dir.iterate();
+            while (try iter_dir.next(io)) |entry| {
+                if (entry.kind == .file and isExecutable(io, dir, entry.name)) {
+                    // std.debug.print("{s}\n", .{entry.name});
+                    const name_dupe = arena_allocator.dupe(u8, entry.name) catch continue;
+
+                    try exe_list.names.append(arena_allocator, name_dupe);
+                }
+            }
+        }
+
+        return exe_list;
+    }
+
+    pub fn deinit(self: *ExecutableList) void {
+        self.arena.deinit();
+    }
+};
+
+fn isExecutable(
+    io: std.Io,
+    dir: std.Io.Dir,
+    sub_path: []const u8,
+) bool {
+    const file_stats = std.Io.Dir.statFile(dir, io, sub_path, .{}) catch
+        return false;
+
+    if (file_stats.kind == .file and (@backingInt(file_stats.permissions) & 0o111) != 0)
+        return true;
+
+    return false;
+}
+
 pub fn find(
     io: std.Io,
     allocator: std.mem.Allocator,
@@ -28,9 +77,10 @@ pub fn find(
 
         const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{}) catch continue;
         // get dir
-        const file_stats = std.Io.Dir.statFile(dir, io, target, .{}) catch continue;
-
-        if (file_stats.kind == .file and (@backingInt(file_stats.permissions) & 0o111) != 0) {
+        // const file_stats = std.Io.Dir.statFile(dir, io, target, .{}) catch continue;
+        //
+        // if (file_stats.kind == .file and (@backingInt(file_stats.permissions) & 0o111) != 0) {
+        if (isExecutable(io, dir, target)) {
             owned = false;
             return .{
                 .allocator = allocator,
