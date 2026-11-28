@@ -5,7 +5,7 @@ const sys = @import("system.zig");
 const System = sys.System;
 const Loop = sys.Loop;
 
-const ExecutableList = @import("executable.zig").ExecutableList;
+const CommandList = @import("executable.zig").CommandList;
 
 const Lexer = @import("lexer.zig").Lexer;
 
@@ -15,7 +15,7 @@ const Command = parser.Command;
 
 const builtin_cmds = @import("builtin_cmds.zig");
 
-var g_exe_list: *ExecutableList = undefined;
+var g_exe_list: *CommandList = undefined;
 
 pub fn main(init: std.process.Init) !void {
     var stdin_buffer: [4096]u8 = undefined;
@@ -32,9 +32,7 @@ pub fn main(init: std.process.Init) !void {
         .env_map = init.environ_map,
     };
 
-    // TODO: make this a set with the builtins, so that we can get rid of duplicates
-    // sort alphabetically
-    var exe_list = try ExecutableList.init(
+    var exe_list = try CommandList.init(
         ctx.io,
         ctx.allocator,
         ctx.env_map.get("PATH") orelse "",
@@ -53,15 +51,6 @@ pub fn main(init: std.process.Init) !void {
         defer lnoise.free(line);
         if (line == null) break;
         if (line[0] == '\x00') continue;
-        // if (line[0] != '\x00' and line[0] != '/') {
-        // std.debug.print("{s}\n", .{line});
-        // }
-
-        // try ctx.stdout.print("$ ", .{});
-
-        // const command = try ctx.stdin.takeDelimiter('\n') orelse break;
-        // probably this for multiline?
-        // const command = try ctx.stdin.takeDelimiterInclusive('\n');
 
         var lexer = try Lexer.init(&ctx, std.mem.span(line));
         defer lexer.deinit();
@@ -106,20 +95,6 @@ fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.
     const input = std.mem.span(buf);
     if (input.len == 0) return;
 
-    // inline for (comptime std.enums.values(sys.BuiltinType)) |cmd| {
-    //     if (std.mem.startsWith(u8, cmd.name(), input)) {
-    //         var printbuf: [64]u8 = undefined;
-    //         const cmd_space = std.mem.printSentinel(
-    //             &printbuf,
-    //             "{s} ",
-    //             .{cmd.name()},
-    //             0,
-    //         ) catch return;
-    //         lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
-    //         // std.debug.print("sanity_check builtin, lc len: {d}\n", .{lc.*.len});
-    //     }
-    // }
-
     for (g_exe_list.names.items) |exe_cmd| {
         if (std.mem.startsWith(u8, exe_cmd, input)) {
             var printbuf: [64]u8 = undefined;
@@ -130,7 +105,6 @@ fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.
                 0,
             ) catch return;
             lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
-            // std.debug.print("sanity_check exe, lc len: {d}\n", .{lc.*.len});
         }
     }
 }

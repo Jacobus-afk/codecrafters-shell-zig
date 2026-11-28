@@ -1,6 +1,6 @@
 const std = @import("std");
 
-const exe = @import("executable.zig");
+const Executable = @import("executable.zig").Executable;
 const sys = @import("system.zig");
 
 const CommandType = sys.CommandType;
@@ -87,7 +87,7 @@ pub const Command = struct {
     string: []const u8 = "",
     type: CommandType = .unknown,
     builtin_type: BuiltinType = .unknown,
-    executable: ?exe.Executable = null,
+    executable: ?Executable = null,
     arguments: std.ArrayList([]const u8) = .empty,
     args_string: []const u8 = "",
 
@@ -124,7 +124,7 @@ pub const Command = struct {
             return;
         }
 
-        if (try exe.find(io, arena_allocator, path, self.string)) |executable| {
+        if (try Executable.find(io, arena_allocator, path, self.string)) |executable| {
             self.type = .executable;
             self.executable = executable;
             return;

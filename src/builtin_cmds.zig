@@ -6,7 +6,7 @@ const Loop = sys.Loop;
 
 const Command = @import("parser.zig").Command;
 
-const exe = @import("executable.zig");
+const Executable = @import("executable.zig").Executable;
 
 const lexer = @import("lexer.zig");
 
@@ -94,7 +94,7 @@ pub fn @"type"(
         if (cmd != null) {
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
         } else {
-            if (try exe.find(ctx.io, arena_allocator, path, arg)) |executable| {
+            if (try Executable.find(ctx.io, arena_allocator, path, arg)) |executable| {
                 defer executable.deinit();
                 try ctx.stdout.print("{s} is {s}\n", .{ executable.name, executable.path });
             } else {
