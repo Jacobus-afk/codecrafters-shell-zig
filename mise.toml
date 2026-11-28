@@ -1,3 +1,12 @@
 [tools]
 zig = "latest"
 zls = "latest"
+
+[tasks.build-local]
+description = "Build using local linenoise and linenoise-zig forks"
+run = """
+cd ../linenoise-zig
+rm -r .zig-cache && zig build
+cd -
+rm -r .zig-cache && zig build
+"""

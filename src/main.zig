@@ -32,6 +32,8 @@ pub fn main(init: std.process.Init) !void {
         .env_map = init.environ_map,
     };
 
+    // TODO: make this a set with the builtins, so that we can get rid of duplicates
+    // sort alphabetically
     var exe_list = try ExecutableList.init(
         ctx.io,
         ctx.allocator,
@@ -43,9 +45,10 @@ pub fn main(init: std.process.Init) !void {
     defer exe_list.deinit();
     g_exe_list = &exe_list;
 
+    lnoise.linenoiseSetMultiLine(1);
+    lnoise.linenoiseSetCompletionCallback(completion);
+
     while (true) {
-        lnoise.linenoiseSetMultiLine(1);
-        lnoise.linenoiseSetCompletionCallback(completion);
         const line = lnoise.linenoise("$ ");
         defer lnoise.free(line);
         if (line == null) break;
@@ -98,22 +101,24 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.c) void {
-    // TODO: implement trie
+    // TODO: implement trie or not?
 
     const input = std.mem.span(buf);
+    if (input.len == 0) return;
 
-    inline for (comptime std.enums.values(sys.BuiltinType)) |cmd| {
-        if (std.mem.startsWith(u8, cmd.name(), input)) {
-            var printbuf: [64]u8 = undefined;
-            const cmd_space = std.mem.printSentinel(
-                &printbuf,
-                "{s} ",
-                .{cmd.name()},
-                0,
-            ) catch return;
-            lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
-        }
-    }
+    // inline for (comptime std.enums.values(sys.BuiltinType)) |cmd| {
+    //     if (std.mem.startsWith(u8, cmd.name(), input)) {
+    //         var printbuf: [64]u8 = undefined;
+    //         const cmd_space = std.mem.printSentinel(
+    //             &printbuf,
+    //             "{s} ",
+    //             .{cmd.name()},
+    //             0,
+    //         ) catch return;
+    //         lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
+    //         // std.debug.print("sanity_check builtin, lc len: {d}\n", .{lc.*.len});
+    //     }
+    // }
 
     for (g_exe_list.names.items) |exe_cmd| {
         if (std.mem.startsWith(u8, exe_cmd, input)) {
@@ -125,6 +130,7 @@ fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.
                 0,
             ) catch return;
             lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
+            // std.debug.print("sanity_check exe, lc len: {d}\n", .{lc.*.len});
         }
     }
 }
