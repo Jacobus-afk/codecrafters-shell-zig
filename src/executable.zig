@@ -3,6 +3,7 @@ const BuiltinType = @import("system.zig").BuiltinType;
 const System = @import("system.zig").System;
 
 pub const Executable = struct {
+    // TODO: use arena allocator
     allocator: std.mem.Allocator,
     name: []const u8,
     path: []const u8,
@@ -44,7 +45,8 @@ pub const Executable = struct {
 };
 
 pub const CommandList = struct {
-    names: std.ArrayList([]const u8) = .empty,
+    io: std.Io,
+    exe_names: std.ArrayList([]const u8) = .empty,
     arena: std.heap.ArenaAllocator,
 
     pub fn init(
@@ -54,28 +56,70 @@ pub const CommandList = struct {
     ) !CommandList {
         const arena = std.heap.ArenaAllocator.init(allocator);
 
-        var exe_list = CommandList{
+        var cmd_list = CommandList{
+            .io = io,
             .arena = arena,
         };
-        const arena_allocator = exe_list.arena.allocator();
+        const arena_allocator = cmd_list.arena.allocator();
 
         inline for (comptime std.enums.values(BuiltinType)) |cmd| {
-            try exe_list.put(arena_allocator, cmd.name());
+            try put(arena_allocator, &cmd_list.exe_names, cmd.name());
         }
 
         var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
         while (iter_path.next()) |dir_path| {
             const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{ .iterate = true }) catch continue;
-            var iter_dir = dir.iterate();
-            while (try iter_dir.next(io)) |entry| {
-                if (entry.kind == .file and isExecutable(io, dir, entry.name)) {
-                    const name_dupe = arena_allocator.dupe(u8, entry.name) catch continue;
+            defer dir.close(io);
+            try cmd_list.dirExeIterator(arena_allocator, dir, &cmd_list.exe_names);
 
-                    try exe_list.put(arena_allocator, name_dupe);
-                }
+            // var iter_dir = dir.iterate();
+            // while (try iter_dir.next(io)) |entry| {
+            //     if (entry.kind == .file and isExecutable(io, dir, entry.name)) {
+            //         const name_dupe = arena_allocator.dupe(u8, entry.name) catch continue;
+            //
+            //         try cmd_list.put(arena_allocator, name_dupe);
+            //     }
+            // }
+        }
+
+        // _ = try cmd_list.chooseCurrentDirOrPath("./poep");
+
+        return cmd_list;
+    }
+
+    pub fn chooseCurrentDirOrPath(self: *CommandList, input: []const u8) !std.ArrayList([]const u8) {
+        if (!std.mem.startsWith(u8, input, "./")) {
+            return self.exe_names;
+        }
+        // std.debug.print("in cwd mode\n", .{});
+
+        const arena_allocator = self.arena.allocator();
+        var cwd_exe_list = std.ArrayList([]const u8).empty;
+
+        const cwd = std.Io.Dir.cwd();
+        const dir = try cwd.openDir(self.io, ".", .{ .iterate = true });
+        defer dir.close(self.io);
+        // std.debug.print("{any}", .{dir.})
+        try self.dirExeIterator(arena_allocator, dir, &cwd_exe_list);
+
+        // std.debug.print("{any}\n", .{cwd_exe_list.items});
+
+        return cwd_exe_list;
+    }
+
+    fn dirExeIterator(self: *CommandList, allocator: std.mem.Allocator, dir: std.Io.Dir, exe_list: *std.ArrayList([]const u8)) !void {
+        var iter_dir = dir.iterate();
+
+        while (try iter_dir.next(self.io)) |entry| {
+            // std.debug.print("try {s}\n", .{entry.name});
+
+            if (entry.kind == .file and isExecutable(self.io, dir, entry.name)) {
+                // std.debug.print("is executable\n", .{});
+                const name_dupe = allocator.dupe(u8, entry.name) catch continue;
+
+                try put(allocator, exe_list, name_dupe);
             }
         }
-        return exe_list;
     }
 
     fn compareFn(lhs: []const u8, rhs: []const u8) std.math.Order {
@@ -83,17 +127,21 @@ pub const CommandList = struct {
         return std.mem.order(u8, lhs, rhs);
     }
 
-    fn put(self: *CommandList, allocator: std.mem.Allocator, cmd_name: []const u8) !void {
+    fn put(
+        allocator: std.mem.Allocator,
+        exe_list: *std.ArrayList([]const u8),
+        cmd_name: []const u8,
+    ) !void {
         // stealing this from https://github.com/CogitatorTech/ordered/blob/main/src/ordered/sorted_set.zig#L46
-        const idx = std.sort.lowerBound([]const u8, self.names.items, cmd_name, compareFn);
+        const idx = std.sort.lowerBound([]const u8, exe_list.items, cmd_name, compareFn);
 
         // std.sort.lowerBound returns items.len if no items element is .lt cmd_name
         // also check for duplicates
-        if (idx < self.names.items.len and compareFn(self.names.items[idx], cmd_name) == .eq) {
+        if (idx < exe_list.items.len and compareFn(exe_list.items[idx], cmd_name) == .eq) {
             return;
         }
 
-        try self.names.insert(allocator, idx, cmd_name);
+        try exe_list.insert(allocator, idx, cmd_name);
     }
 
     pub fn deinit(self: *CommandList) void {

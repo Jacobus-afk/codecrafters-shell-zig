@@ -15,7 +15,7 @@ const Command = parser.Command;
 
 const builtin_cmds = @import("builtin_cmds.zig");
 
-var g_exe_list: *CommandList = undefined;
+var g_cmd_list: *CommandList = undefined;
 
 pub fn main(init: std.process.Init) !void {
     var stdin_buffer: [4096]u8 = undefined;
@@ -32,7 +32,7 @@ pub fn main(init: std.process.Init) !void {
         .env_map = init.environ_map,
     };
 
-    var exe_list = try CommandList.init(
+    var cmd_list = try CommandList.init(
         ctx.io,
         ctx.allocator,
         ctx.env_map.get("PATH") orelse "",
@@ -40,8 +40,8 @@ pub fn main(init: std.process.Init) !void {
     // for (exe_list.names.items) |name| {
     //     std.debug.print("{s}\n", .{name});
     // }
-    defer exe_list.deinit();
-    g_exe_list = &exe_list;
+    defer cmd_list.deinit();
+    g_cmd_list = &cmd_list;
 
     lnoise.linenoiseSetMultiLine(1);
     lnoise.linenoiseSetCompletionCallback(completion);
@@ -92,10 +92,17 @@ pub fn main(init: std.process.Init) !void {
 fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.c) void {
     // TODO: implement trie or not?
 
-    const input = std.mem.span(buf);
-    if (input.len == 0) return;
+    const raw_input = std.mem.span(buf);
+    if (raw_input.len == 0) return;
 
-    for (g_exe_list.names.items) |exe_cmd| {
+    const exe_names = g_cmd_list.chooseCurrentDirOrPath(raw_input) catch return;
+    // for (exe_names.items) |exe_cmd| {
+    //     std.debug.print("{s}\n", .{exe_cmd});
+    // }
+
+    const input = if (std.mem.startsWith(u8, raw_input, "./")) raw_input[2..] else raw_input;
+
+    for (exe_names.items) |exe_cmd| {
         if (std.mem.startsWith(u8, exe_cmd, input)) {
             var printbuf: [64]u8 = undefined;
             const cmd_space = std.mem.printSentinel(
