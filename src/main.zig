@@ -89,30 +89,137 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 
-fn completion(buf: [*c]const u8, lc: [*c]lnoise.linenoiseCompletions) callconv(.c) void {
+fn buildCommand(
+    allocator: std.mem.Allocator,
+    exe_cmd: []const u8,
+    curent_dir: []const u8,
+    space: []const u8,
+) ![:0]const u8 {
+    const printbuf = try allocator.alloc(u8, 64);
+    return try std.mem.printSentinel(
+        printbuf,
+        "{s}{s}{s}",
+        .{ curent_dir, exe_cmd, space },
+        0,
+    );
+}
+
+// NOTE: i can pass the completion state in here to handle the required steps for longest common prefix on
+// multiple completions?
+// TODO: error logging/handling somehow?
+fn completion(
+    buf: [*c]const u8,
+    lc: [*c]lnoise.linenoiseCompletions,
+    ls: [*c]lnoise.struct_linenoiseState,
+) callconv(.c) void {
+    // std.debug.print("\nls->in_completion: {any}\n", .{ls.*.in_completion});
     // TODO: implement trie or not?
-
     const raw_input = std.mem.span(buf);
+    // std.debug.print("\nraw_input: {s}\n", .{raw_input});
+
+    // const ls_buf = std.mem.span(ls.*.buf);
+    // std.debug.print("\nls_buf: {s}*\n", .{ls_buf});
+
     if (raw_input.len == 0) return;
+    // _ = ls;
 
-    const exe_names = g_cmd_list.chooseCurrentDirOrPath(raw_input) catch return;
-    // for (exe_names.items) |exe_cmd| {
-    //     std.debug.print("{s}\n", .{exe_cmd});
-    // }
+    const arena_allocator = g_cmd_list.arena.allocator();
+    var completion_list = std.ArrayList([]const u8).empty;
+    var exe_names: std.ArrayList([]const u8) = undefined;
+    var input: []const u8 = undefined;
+    var current_dir: []const u8 = "";
 
-    const input = if (std.mem.startsWith(u8, raw_input, "./")) raw_input[2..] else raw_input;
+    if (std.mem.startsWith(u8, raw_input, "./")) {
+        exe_names = g_cmd_list.exesInCurrentDir() catch return;
+        // for (exe_names.items) |exe_cmd| {
+        //     std.debug.print("{s}\n", .{exe_cmd});
+        // }
+        current_dir = "./";
+        input = raw_input[2..];
+    } else {
+        exe_names = g_cmd_list.exe_names;
+        input = raw_input;
+    }
 
     for (exe_names.items) |exe_cmd| {
         if (std.mem.startsWith(u8, exe_cmd, input)) {
-            var printbuf: [64]u8 = undefined;
-            const cmd_space = std.mem.printSentinel(
-                &printbuf,
-                "{s} ",
-                .{exe_cmd},
-                0,
-            ) catch return;
-            lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
+            // var printbuf: [64]u8 = undefined;
+            // const cmd_space = std.mem.printSentinel(
+            //     &printbuf,
+            //     "{s} ",
+            //     .{exe_cmd},
+            //     0,
+            // ) catch return;
+            completion_list.append(arena_allocator, exe_cmd) catch continue;
+            // lnoise.linenoiseAddCompletion(lc, cmd_space.ptr);
         }
+    }
+
+    if (completion_list.items.len < 2) {
+        if (completion_list.items.len == 1) {
+            const exe_cmd = buildCommand(
+                arena_allocator,
+                completion_list.items[0],
+                current_dir,
+                " ",
+            ) catch return;
+
+            lnoise.linenoiseAddCompletion(
+                lc,
+                exe_cmd.ptr,
+            );
+        }
+        return;
+    }
+
+    const first = completion_list.items[0];
+    const last = completion_list.getLast();
+
+    const len = @min(first.len, last.len);
+
+    var idx: usize = 0;
+
+    while (idx < len) : (idx += 1) {
+        if (first[idx] != last[idx]) break;
+    }
+    // std.debug.print("{s}\n", .{first[0 .. idx - 1]});
+    // std.debug.print("sanity check multi_completions {any}, in_completion {any}\n", .{
+    //     ls.*.multi_completions,
+    //     ls.*.in_completion,
+    // });
+
+    if (ls.*.in_completion == 0) {
+        std.debug.print("\x07", .{});
+        // std.debug.print("{s}\n", .{first[0 .. idx - 1]});
+        // const lcp: []const u8 = arena_allocator.dupe(u8, first[0 .. idx - 1]) catch return;
+        const exe_cmd = buildCommand(
+            arena_allocator,
+            first[0..idx],
+            current_dir,
+            "",
+        ) catch return;
+        lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
+        // lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
+        return;
+    }
+
+    const exe_cmd = buildCommand(
+        arena_allocator,
+        first[0..idx],
+        current_dir,
+        "",
+    ) catch return;
+    lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
+
+    for (completion_list.items) |comp_item| {
+        const cmp_cmd = buildCommand(
+            arena_allocator,
+            comp_item,
+            "",
+            "",
+        ) catch continue;
+        // std.debug.print("{s}*\n", .{exe_cmd});
+        lnoise.linenoiseAddCompletion(lc, cmp_cmd.ptr);
     }
 }
 

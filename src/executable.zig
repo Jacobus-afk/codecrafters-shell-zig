@@ -87,10 +87,10 @@ pub const CommandList = struct {
         return cmd_list;
     }
 
-    pub fn chooseCurrentDirOrPath(self: *CommandList, input: []const u8) !std.ArrayList([]const u8) {
-        if (!std.mem.startsWith(u8, input, "./")) {
-            return self.exe_names;
-        }
+    pub fn exesInCurrentDir(self: *CommandList) !std.ArrayList([]const u8) {
+        // if (!std.mem.startsWith(u8, input, "./")) {
+        //     return self.exe_names;
+        // }
         // std.debug.print("in cwd mode\n", .{});
 
         const arena_allocator = self.arena.allocator();
