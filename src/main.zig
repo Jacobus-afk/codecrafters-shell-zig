@@ -1,21 +1,22 @@
 const std = @import("std");
-const lnoise = @import("linenoise");
+// const lnoise = @import("linenoise");
 
-const sys = @import("system.zig");
-const System = sys.System;
-const Loop = sys.Loop;
+const Loop = @import("system.zig").Loop;
+const System = @import("system.zig").System;
 
-const CommandList = @import("executable.zig").CommandList;
+// const CommandList = @import("executable.zig").CommandList;
 
 const Lexer = @import("lexer.zig").Lexer;
 
-const parser = @import("parser.zig");
-const Parser = parser.Parser;
-const Command = parser.Command;
+const Parser = @import("parser.zig").Parser;
+const Command = @import("parser.zig").Command;
+
+// const completion = @import("completion.zig");
+const Completions = @import("completion.zig").Completions;
 
 const builtin_cmds = @import("builtin_cmds.zig");
 
-var g_cmd_list: *CommandList = undefined;
+// var g_cmd_list: *CommandList = undefined;
 
 pub fn main(init: std.process.Init) !void {
     var stdin_buffer: [4096]u8 = undefined;
@@ -32,23 +33,33 @@ pub fn main(init: std.process.Init) !void {
         .env_map = init.environ_map,
     };
 
-    var cmd_list = try CommandList.init(
+    var completions = try Completions.init(
         ctx.io,
         ctx.allocator,
-        ctx.env_map.get("PATH") orelse "",
+        ctx.env_map,
     );
-    // for (exe_list.names.items) |name| {
-    //     std.debug.print("{s}\n", .{name});
-    // }
-    defer cmd_list.deinit();
-    g_cmd_list = &cmd_list;
+    completions.register();
+    defer completions.deinit();
 
-    lnoise.linenoiseSetMultiLine(1);
-    lnoise.linenoiseSetCompletionCallback(completion);
+    // var cmd_list = try CommandList.init(
+    //     ctx.io,
+    //     ctx.allocator,
+    //     ctx.env_map.get("PATH") orelse "",
+    // );
+    // // for (exe_list.names.items) |name| {
+    // //     std.debug.print("{s}\n", .{name});
+    // // }
+    // defer cmd_list.deinit();
+    // // g_cmd_list = &cmd_list;
+
+    // lnoise.linenoiseSetMultiLine(1);
+    // lnoise.linenoiseSetCompletionCallback(completion, &cmd_list);
 
     while (true) {
-        const line = lnoise.linenoise("$ ");
-        defer lnoise.free(line);
+        // const line = lnoise.linenoise("$ ");
+        // defer lnoise.free(line);
+        const line = completions.prompt();
+        defer std.c.free(line);
         if (line == null) break;
         if (line[0] == '\x00') continue;
 
@@ -91,108 +102,115 @@ pub fn main(init: std.process.Init) !void {
 
 // TODO: error logging/handling somehow?
 // TODO: implement trie or not?
-fn completion(
-    buf: [*c]const u8,
-    lc: [*c]lnoise.linenoiseCompletions,
-    ls: [*c]lnoise.struct_linenoiseState,
-) callconv(.c) void {
-    const raw_input = std.mem.span(buf);
-    if (raw_input.len == 0) return;
-
-    const arena_allocator = g_cmd_list.arena.allocator();
-    var completion_list = std.ArrayList([]const u8).empty;
-    var exe_names: std.ArrayList([]const u8) = undefined;
-    var input: []const u8 = undefined;
-    var cmd_prefix: []const u8 = "";
-
-    if (std.mem.startsWith(u8, raw_input, "./")) {
-        exe_names = g_cmd_list.exesInCurrentDir() catch return;
-        // for (exe_names.items) |exe_cmd| {
-        //     std.debug.print("{s}\n", .{exe_cmd});
-        // }
-        cmd_prefix = "./";
-        input = raw_input[2..];
-    } else {
-        exe_names = g_cmd_list.exe_names;
-        input = raw_input;
-    }
-
-    for (exe_names.items) |exe_cmd| {
-        if (std.mem.startsWith(u8, exe_cmd, input)) {
-            completion_list.append(arena_allocator, exe_cmd) catch continue;
-        }
-    }
-
-    if (completion_list.items.len < 2) {
-        if (completion_list.items.len == 1) {
-            const exe_cmd = buildCommand(
-                arena_allocator,
-                completion_list.items[0],
-                cmd_prefix,
-                " ",
-            ) catch return;
-
-            lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
-        }
-        return;
-    }
-
-    const lcp = findCommonLongestPrefix(completion_list);
-
-    // always add lcp as first completion entry for multiple completions
-    const exe_cmd = buildCommand(
-        arena_allocator,
-        lcp,
-        cmd_prefix,
-        "",
-    ) catch return;
-    lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
-
-    if (ls.*.in_completion == 0) {
-        ls.*.multi_completions = 1;
-        return;
-    }
-
-    for (completion_list.items) |comp_item| {
-        const cmp_cmd = buildCommand(
-            arena_allocator,
-            comp_item,
-            "",
-            "",
-        ) catch continue;
-        lnoise.linenoiseAddCompletion(lc, cmp_cmd.ptr);
-    }
-}
-
-fn findCommonLongestPrefix(completion_list: std.ArrayList([]const u8)) []const u8 {
-    const first = completion_list.items[0];
-    const last = completion_list.getLast();
-
-    const len = @min(first.len, last.len);
-
-    var idx: usize = 0;
-
-    while (idx < len) : (idx += 1) {
-        if (first[idx] != last[idx]) break;
-    }
-
-    return first[0..idx];
-}
-
-fn buildCommand(
-    allocator: std.mem.Allocator,
-    exe_cmd: []const u8,
-    cmd_prefix: []const u8,
-    cmd_suffix: []const u8,
-) ![:0]const u8 {
-    const printbuf = try allocator.alloc(u8, 64);
-    return try std.mem.printSentinel(
-        printbuf,
-        "{s}{s}{s}",
-        .{ cmd_prefix, exe_cmd, cmd_suffix },
-        0,
-    );
-}
+// fn completion(
+//     buf: [*c]const u8,
+//     lc: [*c]lnoise.linenoiseCompletions,
+//     ls: [*c]lnoise.struct_linenoiseState,
+//     data: ?*anyopaque,
+// ) callconv(.c) void {
+//     const raw_input = std.mem.span(buf);
+//     if (raw_input.len == 0) return;
+//
+//     const self: *CommandList = @ptrCast(@alignCast(data));
+//     // std.debug.print("{any}", .{self.*.exe_names.items});
+//
+//     const arena_allocator = self.*.arena.allocator();
+//     // const arena_allocator = g_cmd_list.arena.allocator();
+//     var completion_list = std.ArrayList([]const u8).empty;
+//     var exe_names: std.ArrayList([]const u8) = undefined;
+//     var input: []const u8 = undefined;
+//     var cmd_prefix: []const u8 = "";
+//
+//     if (std.mem.startsWith(u8, raw_input, "./")) {
+//         exe_names = self.*.exesInCurrentDir() catch return;
+//         // exe_names = g_cmd_list.exesInCurrentDir() catch return;
+//         // for (exe_names.items) |exe_cmd| {
+//         //     std.debug.print("{s}\n", .{exe_cmd});
+//         // }
+//         cmd_prefix = "./";
+//         input = raw_input[2..];
+//     } else {
+//         exe_names = self.*.exe_names;
+//         // exe_names = g_cmd_list.exe_names;
+//         input = raw_input;
+//     }
+//
+//     for (exe_names.items) |exe_cmd| {
+//         if (std.mem.startsWith(u8, exe_cmd, input)) {
+//             completion_list.append(arena_allocator, exe_cmd) catch continue;
+//         }
+//     }
+//
+//     if (completion_list.items.len < 2) {
+//         if (completion_list.items.len == 1) {
+//             const exe_cmd = buildCommand(
+//                 arena_allocator,
+//                 completion_list.items[0],
+//                 cmd_prefix,
+//                 " ",
+//             ) catch return;
+//
+//             lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
+//         }
+//         return;
+//     }
+//
+//     const lcp = findCommonLongestPrefix(completion_list);
+//
+//     // always add lcp as first completion entry for multiple completions
+//     const exe_cmd = buildCommand(
+//         arena_allocator,
+//         lcp,
+//         cmd_prefix,
+//         "",
+//     ) catch return;
+//     lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
+//
+//     if (ls.*.in_completion == 0) {
+//         ls.*.multi_completions = 1;
+//         return;
+//     }
+//
+//     for (completion_list.items) |comp_item| {
+//         const cmp_cmd = buildCommand(
+//             arena_allocator,
+//             comp_item,
+//             "",
+//             "",
+//         ) catch continue;
+//         lnoise.linenoiseAddCompletion(lc, cmp_cmd.ptr);
+//     }
+// }
+//
+// fn findCommonLongestPrefix(completion_list: std.ArrayList([]const u8)) []const u8 {
+//     const first = completion_list.items[0];
+//     const last = completion_list.getLast();
+//
+//     const len = @min(first.len, last.len);
+//
+//     var idx: usize = 0;
+//
+//     while (idx < len) : (idx += 1) {
+//         if (first[idx] != last[idx]) break;
+//     }
+//
+//     return first[0..idx];
+// }
+//
+// fn buildCommand(
+//     allocator: std.mem.Allocator,
+//     exe_cmd: []const u8,
+//     cmd_prefix: []const u8,
+//     cmd_suffix: []const u8,
+// ) ![:0]const u8 {
+//     const printbuf = try allocator.alloc(u8, 64);
+//     return try std.mem.printSentinel(
+//         printbuf,
+//         "{s}{s}{s}",
+//         .{ cmd_prefix, exe_cmd, cmd_suffix },
+//         0,
+//     );
+// }
 
 pub fn executeCommand(
     lexer: *Lexer,
