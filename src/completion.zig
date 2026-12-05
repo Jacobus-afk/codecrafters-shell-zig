@@ -3,8 +3,6 @@ const lnoise = @import("linenoise");
 
 const CommandList = @import("executable.zig").CommandList;
 
-// var g_cmd_list: *CommandList = undefined;
-
 pub const Completions = struct {
     cmd_list: CommandList,
     arena: std.heap.ArenaAllocator,
@@ -20,10 +18,6 @@ pub const Completions = struct {
             env_map.get("PATH") orelse "",
         );
 
-        // for (exe_list.names.items) |name| {
-        //     std.debug.print("{s}\n", .{name});
-        // }
-        // g_cmd_list = &cmd_list;
         const arena = std.heap.ArenaAllocator.init(allocator);
 
         const completions = Completions{
@@ -41,8 +35,6 @@ pub const Completions = struct {
         lnoise.linenoiseSetCompletionCallback(callback, self);
     }
 
-    // TODO: error logging/handling somehow?
-    // TODO: implement trie or not?
     pub fn prompt(self: *Completions) [*c]u8 {
         _ = self;
         return lnoise.linenoise("$ ");
@@ -54,6 +46,8 @@ pub const Completions = struct {
     }
 };
 
+// TODO: error logging/handling somehow?
+// TODO: implement trie or not?
 fn callback(
     buf: [*c]const u8,
     lc: [*c]lnoise.linenoiseCompletions,
@@ -64,12 +58,10 @@ fn callback(
     if (raw_input.len == 0) return;
 
     const self: *Completions = @ptrCast(@alignCast(data));
-    // const cmd_list = &self.cmd_list;
-    _ = self.arena.reset(.retain_capacity);
 
+    _ = self.arena.reset(.retain_capacity);
     const arena_allocator = self.arena.allocator();
-    // const arena_allocator = std.heap.page_allocator;
-    // const arena_allocator = g_cmd_list.arena.allocator();
+
     var completion_list = std.ArrayList([]const u8).empty;
     var exe_names: std.ArrayList([]const u8) = undefined;
     var input: []const u8 = undefined;
@@ -83,7 +75,6 @@ fn callback(
         cmd_prefix = "./";
         input = raw_input[2..];
     } else {
-        // exe_names = self.*.cmd_list.exe_names;
         exe_names = self.cmd_list.exe_names;
         input = raw_input;
     }

@@ -8,6 +8,7 @@ pub const Executable = struct {
     name: []const u8,
     path: []const u8,
 
+    // TODO: handle exceptions better
     pub fn find(
         io: std.Io,
         allocator: std.mem.Allocator,
@@ -23,10 +24,7 @@ pub const Executable = struct {
             std.Io.Dir.accessAbsolute(io, cmd_path, .{}) catch continue;
 
             const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{}) catch continue;
-            // get dir
-            // const file_stats = std.Io.Dir.statFile(dir, io, target, .{}) catch continue;
-            //
-            // if (file_stats.kind == .file and (@backingInt(file_stats.permissions) & 0o111) != 0) {
+
             if (isExecutable(io, dir, target)) {
                 owned = false;
                 return .{
@@ -71,38 +69,20 @@ pub const CommandList = struct {
             const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{ .iterate = true }) catch continue;
             defer dir.close(io);
             try cmd_list.dirExeIterator(arena_allocator, dir, &cmd_list.exe_names);
-
-            // var iter_dir = dir.iterate();
-            // while (try iter_dir.next(io)) |entry| {
-            //     if (entry.kind == .file and isExecutable(io, dir, entry.name)) {
-            //         const name_dupe = arena_allocator.dupe(u8, entry.name) catch continue;
-            //
-            //         try cmd_list.put(arena_allocator, name_dupe);
-            //     }
-            // }
         }
-
-        // _ = try cmd_list.chooseCurrentDirOrPath("./poep");
 
         return cmd_list;
     }
 
     pub fn exesInCurrentDir(self: *CommandList) !std.ArrayList([]const u8) {
-        // if (!std.mem.startsWith(u8, input, "./")) {
-        //     return self.exe_names;
-        // }
-        // std.debug.print("in cwd mode\n", .{});
-
         const arena_allocator = self.arena.allocator();
         var cwd_exe_list = std.ArrayList([]const u8).empty;
 
         const cwd = std.Io.Dir.cwd();
         const dir = try cwd.openDir(self.io, ".", .{ .iterate = true });
         defer dir.close(self.io);
-        // std.debug.print("{any}", .{dir.})
-        try self.dirExeIterator(arena_allocator, dir, &cwd_exe_list);
 
-        // std.debug.print("{any}\n", .{cwd_exe_list.items});
+        try self.dirExeIterator(arena_allocator, dir, &cwd_exe_list);
 
         return cwd_exe_list;
     }
@@ -111,10 +91,7 @@ pub const CommandList = struct {
         var iter_dir = dir.iterate();
 
         while (try iter_dir.next(self.io)) |entry| {
-            // std.debug.print("try {s}\n", .{entry.name});
-
             if (entry.kind == .file and isExecutable(self.io, dir, entry.name)) {
-                // std.debug.print("is executable\n", .{});
                 const name_dupe = allocator.dupe(u8, entry.name) catch continue;
 
                 try put(allocator, exe_list, name_dupe);
