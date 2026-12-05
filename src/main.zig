@@ -188,20 +188,20 @@ fn completion(
     //     ls.*.in_completion,
     // });
 
-    if (ls.*.in_completion == 0) {
-        std.debug.print("\x07", .{});
-        // std.debug.print("{s}\n", .{first[0 .. idx - 1]});
-        // const lcp: []const u8 = arena_allocator.dupe(u8, first[0 .. idx - 1]) catch return;
-        const exe_cmd = buildCommand(
-            arena_allocator,
-            first[0..idx],
-            current_dir,
-            "",
-        ) catch return;
-        lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
-        // lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
-        return;
-    }
+    // if (ls.*.in_completion == 0) {
+    //     std.debug.print("\x07", .{});
+    //     // std.debug.print("{s}\n", .{first[0 .. idx - 1]});
+    //     // const lcp: []const u8 = arena_allocator.dupe(u8, first[0 .. idx - 1]) catch return;
+    //     const exe_cmd = buildCommand(
+    //         arena_allocator,
+    //         first[0..idx],
+    //         current_dir,
+    //         "",
+    //     ) catch return;
+    //     lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
+    //     // lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
+    //     return;
+    // }
 
     const exe_cmd = buildCommand(
         arena_allocator,
@@ -210,6 +210,11 @@ fn completion(
         "",
     ) catch return;
     lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);
+
+    if (ls.*.in_completion == 0) {
+        std.debug.print("\x07", .{});
+        return;
+    }
 
     for (completion_list.items) |comp_item| {
         const cmp_cmd = buildCommand(
