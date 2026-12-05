@@ -147,7 +147,8 @@ fn buildCommand(
     cmd_prefix: []const u8,
     cmd_suffix: []const u8,
 ) ![:0]const u8 {
-    const printbuf = try allocator.alloc(u8, 64);
+    const len = exe_cmd.len + cmd_prefix.len + cmd_suffix.len;
+    const printbuf = try allocator.alloc(u8, len + 1);
     return try std.mem.printSentinel(
         printbuf,
         "{s}{s}{s}",
