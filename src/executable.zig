@@ -79,25 +79,54 @@ pub const CommandList = struct {
         return cmd_list;
     }
 
-    pub fn exesInCurrentDir(self: *CommandList) !std.ArrayList([]const u8) {
-        const arena_allocator = self.arena.allocator();
-        var cwd_exe_list = std.ArrayList([]const u8).empty;
+    // pub fn exesInCurrentDir(self: *CommandList) !std.ArrayList([]const u8) {
+    //     const arena_allocator = self.arena.allocator();
+    //     var cwd_exe_list = std.ArrayList([]const u8).empty;
+    //
+    //     const cwd = std.Io.Dir.cwd();
+    //     const dir = try cwd.openDir(self.io, ".", .{ .iterate = true });
+    //     defer dir.close(self.io);
+    //
+    //     try self.dirFileIterator(
+    //         arena_allocator,
+    //         dir,
+    //         &cwd_exe_list,
+    //         true,
+    //     );
+    //
+    //     return cwd_exe_list;
+    // }
 
-        const cwd = std.Io.Dir.cwd();
-        const dir = try cwd.openDir(self.io, ".", .{ .iterate = true });
+    pub fn filesInPath(
+        self: *CommandList,
+        dir_path: []const u8,
+        do_executable_check: bool,
+    ) !std.ArrayList([]const u8) {
+        const arena_allocator = self.arena.allocator();
+        var path_files_list = std.ArrayList([]const u8).empty;
+
+        const dir = if (std.mem.startsWith(u8, dir_path, "/"))
+            try std.Io.Dir.openDirAbsolute(self.io, dir_path, .{ .iterate = true })
+        else
+            try std.Io.Dir.cwd().openDir(self.io, dir_path, .{ .iterate = true });
+
+        // const dir = try std.Io.Dir.openDirAbsolute(self.io, dir_path, .{ .iterate = true });
         defer dir.close(self.io);
 
         try self.dirFileIterator(
             arena_allocator,
             dir,
-            &cwd_exe_list,
-            true,
+            &path_files_list,
+            do_executable_check,
         );
 
-        return cwd_exe_list;
+        return path_files_list;
     }
 
-    pub fn filesInCurrentDir(self: *CommandList) !std.ArrayList([]const u8) {
+    pub fn filesInCurrentDir(
+        self: *CommandList,
+        do_executable_check: bool,
+    ) !std.ArrayList([]const u8) {
         const arena_allocator = self.arena.allocator();
         var cwd_files_list = std.ArrayList([]const u8).empty;
 
@@ -112,7 +141,7 @@ pub const CommandList = struct {
             arena_allocator,
             dir,
             &cwd_files_list,
-            false,
+            do_executable_check,
         );
 
         return cwd_files_list;
