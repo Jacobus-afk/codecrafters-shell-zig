@@ -60,30 +60,26 @@ pub const Completions = struct {
         // make a distinction between a command and other strings
         // TODO: will probably need to refactor lexer to run here and handle things like quotes, etc
         if (std.mem.findScalarLast(u8, raw_input, ' ')) |last_space_idx| {
-            // std.debug.print("\r\n{s}\r\n", .{raw_input[last_space_idx + 1 ..]});
             input = raw_input[last_space_idx + 1 ..];
             cmd_prefix = raw_input[0 .. last_space_idx + 1];
+
             if (std.mem.findScalarLast(
                 u8,
                 input,
                 '/',
             )) |dir_path_idx| {
                 const dir_path = input[0 .. dir_path_idx + 1];
-                // std.debug.print("\r\n{d}*{s}*\r\n", .{ dir_path_idx, dir_path });
                 completable_files_list = try self.cmd_list.filesInPath(dir_path, false);
+
+                input = input[dir_path_idx + 1 ..];
                 cmd_prefix = raw_input[0 .. last_space_idx + 1 + dir_path_idx + 1];
                 // std.debug.print("\r\n*{s}*\r\n", .{ cmd_prefix });
-                input = input[dir_path_idx + 1 ..];
             } else {
-                completable_files_list = try self.cmd_list.filesInCurrentDir(false);
-                // cmd_prefix = raw_input[0 .. last_space_idx + 1];
-                // input = raw_input[last_space_idx + 1 ..];
-                // std.debug.print("{s}*\n", .{input});
-
+                completable_files_list = try self.cmd_list.filesInPath(".", false);
             }
         } else {
             if (std.mem.startsWith(u8, raw_input, "./")) {
-                completable_files_list = try self.cmd_list.filesInCurrentDir(true);
+                completable_files_list = try self.cmd_list.filesInPath(".", true);
                 cmd_prefix = "./";
                 input = raw_input[2..];
             } else {

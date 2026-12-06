@@ -79,24 +79,6 @@ pub const CommandList = struct {
         return cmd_list;
     }
 
-    // pub fn exesInCurrentDir(self: *CommandList) !std.ArrayList([]const u8) {
-    //     const arena_allocator = self.arena.allocator();
-    //     var cwd_exe_list = std.ArrayList([]const u8).empty;
-    //
-    //     const cwd = std.Io.Dir.cwd();
-    //     const dir = try cwd.openDir(self.io, ".", .{ .iterate = true });
-    //     defer dir.close(self.io);
-    //
-    //     try self.dirFileIterator(
-    //         arena_allocator,
-    //         dir,
-    //         &cwd_exe_list,
-    //         true,
-    //     );
-    //
-    //     return cwd_exe_list;
-    // }
-
     pub fn filesInPath(
         self: *CommandList,
         dir_path: []const u8,
@@ -121,30 +103,6 @@ pub const CommandList = struct {
         );
 
         return path_files_list;
-    }
-
-    pub fn filesInCurrentDir(
-        self: *CommandList,
-        do_executable_check: bool,
-    ) !std.ArrayList([]const u8) {
-        const arena_allocator = self.arena.allocator();
-        var cwd_files_list = std.ArrayList([]const u8).empty;
-
-        const dir = try std.Io.Dir.cwd().openDir(
-            self.io,
-            ".",
-            .{ .iterate = true },
-        );
-        defer dir.close(self.io);
-
-        try self.dirFileIterator(
-            arena_allocator,
-            dir,
-            &cwd_files_list,
-            do_executable_check,
-        );
-
-        return cwd_files_list;
     }
 
     fn dirFileIterator(
