@@ -44,6 +44,37 @@ pub const Completions = struct {
         self.cmd_list.deinit();
         self.arena.deinit();
     }
+
+    fn buildCompletableFileList(
+        self: *Completions,
+        raw_input: []const u8,
+    ) !struct {
+        std.ArrayList([]const u8),
+        []const u8,
+        []const u8,
+    } {
+        var completable_files_list: std.ArrayList([]const u8) = undefined;
+        var input: []const u8 = undefined;
+        var cmd_prefix: []const u8 = "";
+
+        if (std.mem.startsWith(u8, raw_input, "./")) {
+            completable_files_list = try self.cmd_list.exesInCurrentDir();
+            // for (exe_names.items) |exe_cmd| {
+            //     std.debug.print("{s}\n", .{exe_cmd});
+            // }
+            cmd_prefix = "./";
+            input = raw_input[2..];
+        } else {
+            completable_files_list = self.cmd_list.exe_names;
+            input = raw_input;
+        }
+
+        return .{
+            completable_files_list,
+            input,
+            cmd_prefix,
+        };
+    }
 };
 
 // TODO: error logging/handling somehow?
@@ -59,27 +90,16 @@ fn callback(
 
     const self: *Completions = @ptrCast(@alignCast(data));
 
+    // clear previous completion's allocated memory
     _ = self.arena.reset(.retain_capacity);
     const arena_allocator = self.arena.allocator();
 
     var completion_list = std.ArrayList([]const u8).empty;
-    var exe_names: std.ArrayList([]const u8) = undefined;
-    var input: []const u8 = undefined;
-    var cmd_prefix: []const u8 = "";
 
-    if (std.mem.startsWith(u8, raw_input, "./")) {
-        exe_names = self.cmd_list.exesInCurrentDir() catch return;
-        // for (exe_names.items) |exe_cmd| {
-        //     std.debug.print("{s}\n", .{exe_cmd});
-        // }
-        cmd_prefix = "./";
-        input = raw_input[2..];
-    } else {
-        exe_names = self.cmd_list.exe_names;
-        input = raw_input;
-    }
+    const completable_files_list, const input, const cmd_prefix =
+        self.buildCompletableFileList(raw_input) catch return;
 
-    for (exe_names.items) |exe_cmd| {
+    for (completable_files_list.items) |exe_cmd| {
         if (std.mem.startsWith(u8, exe_cmd, input)) {
             completion_list.append(arena_allocator, exe_cmd) catch continue;
         }
