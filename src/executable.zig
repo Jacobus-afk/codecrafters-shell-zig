@@ -68,7 +68,12 @@ pub const CommandList = struct {
         while (iter_path.next()) |dir_path| {
             const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{ .iterate = true }) catch continue;
             defer dir.close(io);
-            try cmd_list.dirExeIterator(arena_allocator, dir, &cmd_list.exe_names);
+            try cmd_list.dirFileIterator(
+                arena_allocator,
+                dir,
+                &cmd_list.exe_names,
+                true,
+            );
         }
 
         return cmd_list;
@@ -82,19 +87,54 @@ pub const CommandList = struct {
         const dir = try cwd.openDir(self.io, ".", .{ .iterate = true });
         defer dir.close(self.io);
 
-        try self.dirExeIterator(arena_allocator, dir, &cwd_exe_list);
+        try self.dirFileIterator(
+            arena_allocator,
+            dir,
+            &cwd_exe_list,
+            true,
+        );
 
         return cwd_exe_list;
     }
 
-    fn dirExeIterator(self: *CommandList, allocator: std.mem.Allocator, dir: std.Io.Dir, exe_list: *std.ArrayList([]const u8)) !void {
+    pub fn filesInCurrentDir(self: *CommandList) !std.ArrayList([]const u8) {
+        const arena_allocator = self.arena.allocator();
+        var cwd_files_list = std.ArrayList([]const u8).empty;
+
+        const dir = try std.Io.Dir.cwd().openDir(
+            self.io,
+            ".",
+            .{ .iterate = true },
+        );
+        defer dir.close(self.io);
+
+        try self.dirFileIterator(
+            arena_allocator,
+            dir,
+            &cwd_files_list,
+            false,
+        );
+
+        return cwd_files_list;
+    }
+
+    fn dirFileIterator(
+        self: *CommandList,
+        allocator: std.mem.Allocator,
+        dir: std.Io.Dir,
+        file_list: *std.ArrayList([]const u8),
+        do_executable_check: bool,
+    ) !void {
         var iter_dir = dir.iterate();
 
         while (try iter_dir.next(self.io)) |entry| {
-            if (entry.kind == .file and isExecutable(self.io, dir, entry.name)) {
+            const executable_check =
+                if (do_executable_check) isExecutable(self.io, dir, entry.name) else true;
+
+            if (entry.kind == .file and executable_check) {
                 const name_dupe = allocator.dupe(u8, entry.name) catch continue;
 
-                try put(allocator, exe_list, name_dupe);
+                try put(allocator, file_list, name_dupe);
             }
         }
     }

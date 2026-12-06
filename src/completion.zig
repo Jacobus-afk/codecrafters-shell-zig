@@ -57,17 +57,27 @@ pub const Completions = struct {
         var input: []const u8 = undefined;
         var cmd_prefix: []const u8 = "";
 
-        if (std.mem.startsWith(u8, raw_input, "./")) {
-            completable_files_list = try self.cmd_list.exesInCurrentDir();
-            // for (exe_names.items) |exe_cmd| {
-            //     std.debug.print("{s}\n", .{exe_cmd});
-            // }
-            cmd_prefix = "./";
-            input = raw_input[2..];
+        // make a distinction between a command and other strings
+        // TODO: will probably need to refactor lexer to run here and handle things like quotes, etc
+        if (std.mem.findScalarLast(u8, raw_input, ' ')) |last_space| {
+            completable_files_list = try self.cmd_list.filesInCurrentDir();
+            cmd_prefix = raw_input[0 .. last_space + 1];
+            input = raw_input[last_space + 1 ..];
+            // std.debug.print("{s}*\n", .{input});
         } else {
-            completable_files_list = self.cmd_list.exe_names;
-            input = raw_input;
+            if (std.mem.startsWith(u8, raw_input, "./")) {
+                completable_files_list = try self.cmd_list.exesInCurrentDir();
+                cmd_prefix = "./";
+                input = raw_input[2..];
+            } else {
+                completable_files_list = self.cmd_list.exe_names;
+                input = raw_input;
+            }
         }
+
+        // for (completable_files_list.items) |completable_filename| {
+        //     std.debug.print("{s}\n", .{completable_filename});
+        // }
 
         return .{
             completable_files_list,
@@ -99,11 +109,20 @@ fn callback(
     const completable_files_list, const input, const cmd_prefix =
         self.buildCompletableFileList(raw_input) catch return;
 
-    for (completable_files_list.items) |exe_cmd| {
-        if (std.mem.startsWith(u8, exe_cmd, input)) {
-            completion_list.append(arena_allocator, exe_cmd) catch continue;
+    // std.debug.print("\r\nsanity check. input: *{any}*\r\n", .{input});
+    // for (completable_files_list.items) |completable_filename| {
+    //     std.debug.print("*{any}*\r\n", .{completable_filename});
+    // }
+
+    for (completable_files_list.items) |completable_filename| {
+        if (std.mem.startsWith(u8, completable_filename, input)) {
+            completion_list.append(arena_allocator, completable_filename) catch continue;
         }
     }
+
+    // for (completion_list.items) |entry| {
+    //     std.debug.print("{s}\n", .{entry});
+    // }
 
     if (completion_list.items.len < 2) {
         if (completion_list.items.len == 1) {
