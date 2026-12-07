@@ -62,6 +62,7 @@ pub const Completions = struct {
         if (std.mem.findScalarLast(u8, raw_input, ' ')) |last_space_idx| {
             input = raw_input[last_space_idx + 1 ..];
             cmd_prefix = raw_input[0 .. last_space_idx + 1];
+            // std.debug.print("\r\ninput: {s}\r\ncmd_prefix: {s}\r\n", .{input, cmd_prefix});
 
             if (std.mem.findScalarLast(
                 u8,
@@ -140,11 +141,13 @@ fn callback(
 
     if (completion_list.items.len < 2) {
         if (completion_list.items.len == 1) {
+            const item = completion_list.items[0];
+            const suffix = if (std.mem.endsWith(u8, item, "/")) "" else " ";
             const exe_cmd = buildCommand(
                 arena_allocator,
                 completion_list.items[0],
                 cmd_prefix,
-                " ",
+                suffix,
             ) catch return;
 
             lnoise.linenoiseAddCompletion(lc, exe_cmd.ptr);

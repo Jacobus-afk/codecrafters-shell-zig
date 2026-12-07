@@ -119,7 +119,13 @@ pub const CommandList = struct {
                 if (do_executable_check) isExecutable(self.io, dir, entry.name) else true;
 
             if (entry.kind == .file and executable_check) {
-                const name_dupe = allocator.dupe(u8, entry.name) catch continue;
+                const name_dupe = try allocator.dupe(u8, entry.name);
+
+                try put(allocator, file_list, name_dupe);
+            } else if (entry.kind == .directory) {
+                const len = entry.name.len + 1;
+                const printbuf = try allocator.alloc(u8, len);
+                const name_dupe = try std.mem.print(printbuf, "{s}/", .{entry.name});
 
                 try put(allocator, file_list, name_dupe);
             }
