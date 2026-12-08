@@ -31,7 +31,7 @@ pub const Completions = struct {
     // Can't register the callback in the struct init, because the value used inside there is a local
     // variable. There's only a pointer to the actual object available after it is returned
     pub fn register(self: *Completions) void {
-        lnoise.linenoiseSetMultiLine(1);
+        // lnoise.linenoiseSetMultiLine(1);
         lnoise.linenoiseSetCompletionCallback(callback, self);
     }
 
@@ -113,6 +113,9 @@ fn callback(
     const raw_input = std.mem.span(buf);
     if (raw_input.len == 0) return;
 
+    // std.debug.print("\r\nraw_input: *{s}*\r\n", .{raw_input});
+    // std.debug.print("\r\nls->buf: {s}\r\n", .{ls.*.buf});
+
     const self: *Completions = @ptrCast(@alignCast(data));
 
     // clear previous completion's allocated memory
@@ -136,7 +139,7 @@ fn callback(
     }
 
     // for (completion_list.items) |entry| {
-    //     std.debug.print("{s}\n", .{entry});
+    //     std.debug.print("\r\ncompletion list: {s}\r\n", .{entry});
     // }
 
     if (completion_list.items.len < 2) {
