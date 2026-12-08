@@ -17,8 +17,8 @@
     // internet connectivity.
     .dependencies = .{
         .linenoise = .{
-            .url = "git+https://github.com/Jacobus-afk/linenoise-zig.git#cb69bf1a63a409a5adac257aef1381d78fbf0226",
-            .hash = "linenoise_zig-0.0.0-A6jwL0kTAAC_gkbYw0FAF_wyGTUH12XuJqFO3b0g0TK5",
+            .url = "git+https://github.com/Jacobus-afk/linenoise-zig.git#645e7f9f5b27095ddccaf5f87401cb7b7f7cc327",
+            .hash = "linenoise_zig-0.0.0-A6jwL0kTAADZ7sO4X36T5KJqRMYR_if6WmAxsDM0Atga",
         },
         .translate_c = .{
             .url = "git+https://codeberg.org/ziglang/translate-c?ref=zig-0.17.x#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
