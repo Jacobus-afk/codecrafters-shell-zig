@@ -16,6 +16,7 @@ pub const Token = struct {
     string: []const u8 = "",
 };
 
+// TODO: Add options as a type
 pub const Lexer = struct {
     ctx: *sys.System,
     arena: std.heap.ArenaAllocator,

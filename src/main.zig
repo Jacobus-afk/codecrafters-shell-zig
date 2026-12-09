@@ -96,6 +96,7 @@ pub fn executeCommand(
                     .type => return builtin_cmds.type(lexer),
                     .pwd => return builtin_cmds.pwd(lexer.ctx),
                     .cd => return builtin_cmds.cd(lexer),
+                    .complete => return builtin_cmds.complete(lexer.ctx, cmd),
                     else => return Loop{ .control = .unknown },
                 }
             },

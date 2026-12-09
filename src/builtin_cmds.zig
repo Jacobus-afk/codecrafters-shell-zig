@@ -8,19 +8,43 @@ const Command = @import("parser.zig").Command;
 
 const Executable = @import("executable.zig").Executable;
 
-const lexer = @import("lexer.zig");
+const Lexer = @import("lexer.zig").Lexer;
+
+pub fn complete(ctx: *System, cmd: *Command) !Loop {
+    if (cmd.arguments.items.len == 0) {
+        return Loop{ .control = .handled };
+    }
+
+    var idx: usize = 0;
+    const args = cmd.arguments.items;
+
+    while (idx < args.len) : (idx += 1) {
+        if (std.mem.startsWith(u8, args[idx], "-") and args[idx].len > 1) {
+            switch (args[idx][1]) {
+                'p' => {
+                    if (args.len > idx + 1) {
+                        try ctx.stdout.print("complete: {s}: no completion specification\n", .{args[idx + 1]});
+                        // cmd.iowriter_out.?.write("")
+                    }
+                },
+                else => continue,
+            }
+        }
+    }
+    return Loop{ .control = .handled };
+}
 
 pub fn cd(
-    command_ctx: *lexer.Lexer,
+    lexer: *Lexer,
 ) !Loop {
-    const ctx = command_ctx.ctx;
-    if (command_ctx.tokens.items.len != 2) {
+    const ctx = lexer.ctx;
+    if (lexer.tokens.items.len != 2) {
         try ctx.stdout.print("cd: too many arguments", .{});
         return Loop{ .control = .handled };
     }
     const home = ctx.env_map.get("HOME") orelse "~";
 
-    var path = command_ctx.tokens.items[1].string;
+    var path = lexer.tokens.items[1].string;
     if (std.mem.eql(u8, path, "~")) {
         path = home;
     }
@@ -74,18 +98,18 @@ pub fn echo(
 }
 
 pub fn @"type"(
-    command_ctx: *lexer.Lexer,
+    lexer: *Lexer,
 ) !Loop {
-    const ctx = command_ctx.ctx;
+    const ctx = lexer.ctx;
     var arena = std.heap.ArenaAllocator.init(ctx.allocator);
     defer arena.deinit();
     const arena_allocator = arena.allocator();
 
     const path = ctx.env_map.get("PATH") orelse "";
 
-    if (command_ctx.tokens.items.len == 0) return Loop{ .control = .handled };
+    if (lexer.tokens.items.len == 0) return Loop{ .control = .handled };
 
-    const args = command_ctx.tokens.items[1..];
+    const args = lexer.tokens.items[1..];
 
     for (args) |argument| {
         const arg = argument.string;
