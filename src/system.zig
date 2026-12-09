@@ -8,6 +8,7 @@ pub const BuiltinType = enum {
     type,
     pwd,
     cd,
+    complete,
     unknown,
 
     pub fn name(self: BuiltinType) [:0]const u8 {
