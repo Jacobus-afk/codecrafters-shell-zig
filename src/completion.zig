@@ -118,54 +118,12 @@ pub const Completions = struct {
         self: *Completions,
         raw_input: []const u8,
     ) !CompletionArgs {
-        // var completable_files_list: std.ArrayList([]const u8) = undefined;
-        // var input: []const u8 = undefined;
-        // var cmd_prefix: []const u8 = "";
-
         // make a distinction between a command and other strings
         // TODO: will probably need to refactor lexer to run here and handle things like quotes, etc
         if (std.mem.findScalarLast(u8, raw_input, ' ')) |last_space_idx| {
             return self.handleCompletableArguments(raw_input, last_space_idx);
-            // input = raw_input[last_space_idx + 1 ..];
-            // cmd_prefix = raw_input[0 .. last_space_idx + 1];
-            // // std.debug.print("\r\ninput: {s}\r\ncmd_prefix: {s}\r\n", .{input, cmd_prefix});
-            //
-            // if (std.mem.findScalarLast(
-            //     u8,
-            //     input,
-            //     '/',
-            // )) |dir_path_idx| {
-            //     const dir_path = input[0 .. dir_path_idx + 1];
-            //     completable_files_list = try self.cmd_list.filesInPath(dir_path, false);
-            //
-            //     input = input[dir_path_idx + 1 ..];
-            //     cmd_prefix = raw_input[0 .. last_space_idx + 1 + dir_path_idx + 1];
-            //     // std.debug.print("\r\n*{s}*\r\n", .{ cmd_prefix });
-            // } else {
-            //     completable_files_list = try self.cmd_list.filesInPath(".", false);
-            // }
-        } // else {
+        }
         return self.handleCompletableCommands(raw_input);
-        // if (std.mem.startsWith(u8, raw_input, "./")) {
-        //     completable_files_list = try self.cmd_list.filesInPath(".", true);
-        //     cmd_prefix = "./";
-        //     input = raw_input[2..];
-        // } else {
-        //     // these are the executables from PATH
-        //     completable_files_list = self.cmd_list.exe_names;
-        //     input = raw_input;
-        // }
-        // }
-
-        // for (completable_files_list.items) |completable_filename| {
-        //     std.debug.print("{s}\n", .{completable_filename});
-        // }
-
-        // return .{
-        //     .completable_files_list = completable_files_list,
-        //     .input = input,
-        //     .cmd_prefix = cmd_prefix,
-        // };
     }
 };
 
