@@ -46,7 +46,7 @@ pub fn main(init: std.process.Init) !void {
         defer lexer.deinit();
 
         // TODO: parseher, i barely know her
-        var parseher = try Parser.init(
+        var parser = try Parser.init(
             ctx.io,
             ctx.stdout,
             ctx.stderr,
@@ -54,7 +54,7 @@ pub fn main(init: std.process.Init) !void {
             ctx.env_map,
             lexer.tokens,
         );
-        defer parseher.deinit();
+        defer parser.deinit();
         // std.debug.print("{any}\n", .{lexer.tokens.items});
         // std.debug.print("{any} {any}\n", .{parseher.commands.items[0].string, parseher.commands.items[0].arguments.items});
         // TODO: executor
@@ -63,7 +63,8 @@ pub fn main(init: std.process.Init) !void {
             &lexer,
             ctx.io,
             ctx.allocator,
-            &parseher,
+            &parser,
+            &completions,
         );
 
         switch (loop.control) {
@@ -84,6 +85,7 @@ pub fn executeCommand(
     io: std.Io,
     allocator: std.mem.Allocator,
     parseher: *Parser,
+    completions: *Completions,
 ) !Loop {
     // TODO: handle multiple commands in the loop.. returns wont work
     for (parseher.commands.items) |*cmd| {
@@ -96,7 +98,7 @@ pub fn executeCommand(
                     .type => return builtin_cmds.type(lexer),
                     .pwd => return builtin_cmds.pwd(lexer.ctx),
                     .cd => return builtin_cmds.cd(lexer),
-                    .complete => return builtin_cmds.complete(lexer.ctx, cmd),
+                    .complete => return builtin_cmds.complete(lexer.ctx, completions, cmd),
                     else => return Loop{ .control = .unknown },
                 }
             },

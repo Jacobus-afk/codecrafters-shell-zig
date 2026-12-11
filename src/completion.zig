@@ -6,6 +6,7 @@ const CommandList = @import("executable.zig").CommandList;
 pub const Completions = struct {
     cmd_list: CommandList,
     arena: std.heap.ArenaAllocator,
+    registered: std.StringHashMap([]const u8) = undefined,
 
     pub fn init(
         io: std.Io,
@@ -33,6 +34,8 @@ pub const Completions = struct {
     pub fn register(self: *Completions) void {
         // lnoise.linenoiseSetMultiLine(1);
         lnoise.linenoiseSetCompletionCallback(callback, self);
+        const arena_allocator = self.arena.allocator();
+        self.registered = .init(arena_allocator);
     }
 
     pub fn prompt(self: *Completions) [*c]u8 {

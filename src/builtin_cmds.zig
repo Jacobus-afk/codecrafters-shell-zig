@@ -4,16 +4,20 @@ const sys = @import("system.zig");
 const System = sys.System;
 const Loop = sys.Loop;
 
+const Completions = @import("completion.zig").Completions;
+
 const Command = @import("parser.zig").Command;
 
 const Executable = @import("executable.zig").Executable;
 
 const Lexer = @import("lexer.zig").Lexer;
 
-pub fn complete(ctx: *System, cmd: *Command) !Loop {
+pub fn complete(ctx: *System, completions: *Completions, cmd: *Command) !Loop {
     if (cmd.arguments.items.len == 0) {
         return Loop{ .control = .handled };
     }
+
+    const arena_allocator = completions.arena.allocator();
 
     var idx: usize = 0;
     const args = cmd.arguments.items;
@@ -22,10 +26,29 @@ pub fn complete(ctx: *System, cmd: *Command) !Loop {
         if (std.mem.startsWith(u8, args[idx], "-") and args[idx].len > 1) {
             switch (args[idx][1]) {
                 'p' => {
-                    if (args.len > idx + 1) {
-                        try ctx.stdout.print("complete: {s}: no completion specification\n", .{args[idx + 1]});
+                    if (args.len < idx + 1) continue; // TODO: maybe error msg?
+
+                    const name = args[idx + 1];
+
+                    if (completions.registered.get(name)) |path| {
+                        try ctx.stdout.print("complete -C '{s}' {s}\n", .{ path, name });
+                    } else {
+                        try ctx.stdout.print("complete: {s}: no completion specification\n", .{name});
                         // cmd.iowriter_out.?.write("")
                     }
+                    idx += 1;
+                },
+                'C' => {
+                    if (args.len < idx + 2) continue; // TODO: maybe error msg?
+
+                    // const path_tmp = args[idx + 1];
+                    // const path_buf = try arena_allocator.alloc(u8, path_tmp + 2);
+                    // const path = try std.mem.print(path_buf, "'{s}'", .{path_tmp});
+                    const path = try arena_allocator.dupe(u8, args[idx + 1]);
+                    const name = try arena_allocator.dupe(u8, args[idx + 2]);
+                    try completions.registered.put(name, path);
+
+                    idx += 2;
                 },
                 else => continue,
             }
