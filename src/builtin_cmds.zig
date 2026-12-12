@@ -50,6 +50,12 @@ pub fn complete(ctx: *System, completions: *Completions, cmd: *Command) !Loop {
 
                     idx += 2;
                 },
+                'r' => {
+                    if (args.len <= idx + 1) continue; // TODO: maybe error msg?
+
+                    _ = completions.registered.remove(args[idx + 1]);
+                    idx += 1;
+                },
                 else => continue,
             }
         }
