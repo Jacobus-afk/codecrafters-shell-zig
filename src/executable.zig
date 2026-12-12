@@ -92,7 +92,6 @@ pub const CommandList = struct {
         else
             try std.Io.Dir.cwd().openDir(self.io, dir_path, .{ .iterate = true });
 
-        // const dir = try std.Io.Dir.openDirAbsolute(self.io, dir_path, .{ .iterate = true });
         defer dir.close(self.io);
 
         try self.dirFileIterator(
