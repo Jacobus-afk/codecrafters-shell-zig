@@ -77,36 +77,49 @@ pub const Completions = struct {
         // std.debug.print("\r\ninput: {s}\r\ncmd_prefix: {s}\r\n", .{input, cmd_prefix});
 
         // see if command has registered completer scripts
-        const command = raw_input[0..last_space_idx];
+        const first_space_idx = std.mem.findScalar(u8, raw_input, ' ') orelse 0;
+        const command = raw_input[0..first_space_idx];
+        const rest = raw_input[first_space_idx + 1 ..];
         // check for only a command, and no args
-        if (input.len == 0 and !std.mem.containsAtLeastScalar(u8, command, ' ', 1)) {
-            if (self.registered.get(command)) |path| {
-                completable_files_list = std.ArrayList([]const u8).empty;
-                const arena_allocator = self.arena.allocator();
+        if (self.registered.get(command)) |path| {
+            const arena_allocator = self.arena.allocator();
+            var argv = std.ArrayList([]const u8).empty;
+            try argv.append(arena_allocator, path);
+            try argv.append(arena_allocator, command);
 
-                const result = try std.process.run(arena_allocator, self.io, .{
-                    .argv = &.{path},
-                });
-                defer arena_allocator.free(result.stdout);
-                defer arena_allocator.free(result.stderr);
-
-                var cmd_iter = std.mem.splitScalar(u8, result.stdout, '\n');
-
-                while (cmd_iter.next()) |cmd_nxt| {
-                    const cmd_completion = try arena_allocator.dupe(u8, cmd_nxt);
-                    try completable_files_list.append(arena_allocator, cmd_completion);
-                }
-
-                if (completable_files_list.items.len > 0) {
-                    input = completable_files_list.items[0];
-                }
-
-                return .{
-                    .completable_files_list = completable_files_list,
-                    .input = input,
-                    .cmd_prefix = cmd_prefix,
-                };
+            var rest_iter = std.mem.splitBackwardsScalar(u8, rest, ' ');
+            while (rest_iter.next()) |a| {
+                try argv.append(arena_allocator, a);
             }
+
+            completable_files_list = std.ArrayList([]const u8).empty;
+
+            const result = try std.process.run(arena_allocator, self.io, .{
+                .argv = argv.items,
+            });
+            defer arena_allocator.free(result.stdout);
+            defer arena_allocator.free(result.stderr);
+
+            var cmd_iter = std.mem.tokenizeScalar(u8, result.stdout, '\n');
+
+            while (cmd_iter.next()) |cmd_nxt| {
+                const cmd_completion = try arena_allocator.dupe(u8, cmd_nxt);
+                try completable_files_list.append(arena_allocator, cmd_completion);
+            }
+
+            if (completable_files_list.items.len > 0) {
+                input = completable_files_list.items[0];
+            } //else {
+            //     try completable_files_list.append(arena_allocator, input);
+            // }
+
+            // std.debug.print("\r\n*{s}*\r\n", .{input});
+
+            return .{
+                .completable_files_list = completable_files_list,
+                .input = input,
+                .cmd_prefix = cmd_prefix,
+            };
         }
 
         if (std.mem.findScalarLast(
