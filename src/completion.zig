@@ -94,8 +94,15 @@ pub const Completions = struct {
 
             completable_files_list = std.ArrayList([]const u8).empty;
 
+            var env: std.process.Environ.Map = .init(arena_allocator);
+            defer env.deinit();
+            const raw_input_len = try std.fmt.allocPrint(arena_allocator, "{d}", .{raw_input.len});
+            try env.put("COMP_LINE", raw_input);
+            try env.put("COMP_POINT", raw_input_len);
+
             const result = try std.process.run(arena_allocator, self.io, .{
                 .argv = argv.items,
+                .environ_map = &env,
             });
             defer arena_allocator.free(result.stdout);
             defer arena_allocator.free(result.stderr);
