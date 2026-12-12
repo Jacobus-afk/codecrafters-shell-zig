@@ -99,6 +99,7 @@ pub fn executeCommand(
                     .pwd => return builtin_cmds.pwd(lexer.ctx),
                     .cd => return builtin_cmds.cd(lexer),
                     .complete => return builtin_cmds.complete(lexer.ctx, completions, cmd),
+                    .jobs => return builtin_cmds.jobs(),
                     else => return Loop{ .control = .unknown },
                 }
             },

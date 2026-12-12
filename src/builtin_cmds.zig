@@ -12,6 +12,10 @@ const Executable = @import("executable.zig").Executable;
 
 const Lexer = @import("lexer.zig").Lexer;
 
+pub fn jobs() !Loop {
+    return .{ .control = .handled };
+}
+
 pub fn complete(ctx: *System, completions: *Completions, cmd: *Command) !Loop {
     if (cmd.arguments.items.len == 0) {
         return Loop{ .control = .handled };
