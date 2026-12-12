@@ -79,34 +79,34 @@ pub const Completions = struct {
         // see if command has registered completer scripts
         const command = raw_input[0..last_space_idx];
         // check for only a command, and no args
-        // if (input.len == 0 and !std.mem.containsAtLeastScalar(u8, command, ' ', 1)) {
-        // }
-        if (self.registered.get(command)) |path| {
-            completable_files_list = std.ArrayList([]const u8).empty;
-            const arena_allocator = self.arena.allocator();
+        if (input.len == 0 and !std.mem.containsAtLeastScalar(u8, command, ' ', 1)) {
+            if (self.registered.get(command)) |path| {
+                completable_files_list = std.ArrayList([]const u8).empty;
+                const arena_allocator = self.arena.allocator();
 
-            const result = try std.process.run(arena_allocator, self.io, .{
-                .argv = &.{path},
-            });
-            defer arena_allocator.free(result.stdout);
-            defer arena_allocator.free(result.stderr);
+                const result = try std.process.run(arena_allocator, self.io, .{
+                    .argv = &.{path},
+                });
+                defer arena_allocator.free(result.stdout);
+                defer arena_allocator.free(result.stderr);
 
-            var cmd_iter = std.mem.splitScalar(u8, result.stdout, '\n');
+                var cmd_iter = std.mem.splitScalar(u8, result.stdout, '\n');
 
-            while (cmd_iter.next()) |cmd_nxt| {
-                const cmd_completion = try arena_allocator.dupe(u8, cmd_nxt);
-                try completable_files_list.append(arena_allocator, cmd_completion);
+                while (cmd_iter.next()) |cmd_nxt| {
+                    const cmd_completion = try arena_allocator.dupe(u8, cmd_nxt);
+                    try completable_files_list.append(arena_allocator, cmd_completion);
+                }
+
+                if (completable_files_list.items.len > 0) {
+                    input = completable_files_list.items[0];
+                }
+
+                return .{
+                    .completable_files_list = completable_files_list,
+                    .input = input,
+                    .cmd_prefix = cmd_prefix,
+                };
             }
-
-            if (completable_files_list.items.len > 0) {
-                input = completable_files_list.items[0];
-            }
-
-            return .{
-                .completable_files_list = completable_files_list,
-                .input = input,
-                .cmd_prefix = cmd_prefix,
-            };
         }
 
         if (std.mem.findScalarLast(
