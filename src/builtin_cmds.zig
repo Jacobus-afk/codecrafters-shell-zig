@@ -26,7 +26,7 @@ pub fn complete(ctx: *System, completions: *Completions, cmd: *Command) !Loop {
         if (std.mem.startsWith(u8, args[idx], "-") and args[idx].len > 1) {
             switch (args[idx][1]) {
                 'p' => {
-                    if (args.len < idx + 1) continue; // TODO: maybe error msg?
+                    if (args.len <= idx + 1) continue; // TODO: maybe error msg?
 
                     const name = args[idx + 1];
 
@@ -39,7 +39,7 @@ pub fn complete(ctx: *System, completions: *Completions, cmd: *Command) !Loop {
                     idx += 1;
                 },
                 'C' => {
-                    if (args.len < idx + 2) continue; // TODO: maybe error msg?
+                    if (args.len <= idx + 2) continue; // TODO: maybe error msg?
 
                     // const path_tmp = args[idx + 1];
                     // const path_buf = try arena_allocator.alloc(u8, path_tmp + 2);

@@ -84,11 +84,11 @@ pub fn executeCommand(
     lexer: *Lexer,
     io: std.Io,
     allocator: std.mem.Allocator,
-    parseher: *Parser,
+    parser: *Parser,
     completions: *Completions,
 ) !Loop {
     // TODO: handle multiple commands in the loop.. returns wont work
-    for (parseher.commands.items) |*cmd| {
+    for (parser.commands.items) |*cmd| {
         switch (cmd.type) {
             .empty => return Loop{ .control = .handled },
             .builtin => {

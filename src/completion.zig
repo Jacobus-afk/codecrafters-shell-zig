@@ -10,9 +10,12 @@ const CompletionArgs = struct {
 };
 
 pub const Completions = struct {
+    io: std.Io,
     cmd_list: CommandList,
     arena: std.heap.ArenaAllocator,
+    callback_arena: std.heap.ArenaAllocator,
     registered: std.StringHashMap([]const u8) = undefined,
+    // registered: std.BufMap = undefined,
 
     pub fn init(
         io: std.Io,
@@ -26,22 +29,29 @@ pub const Completions = struct {
         );
 
         const arena = std.heap.ArenaAllocator.init(allocator);
+        const cb_arena = std.heap.ArenaAllocator.init(allocator);
 
-        const completions = Completions{
+        // const completions = Completions{
+        //     .io = io,
+        //     .cmd_list = cmd_list,
+        //     .arena = arena,
+        // };
+
+        return .{
+            .io = io,
             .cmd_list = cmd_list,
             .arena = arena,
+            .callback_arena = cb_arena,
         };
-
-        return completions;
     }
 
     // Can't register the callback in the struct init, because the value used inside there is a local
     // variable. There's only a pointer to the actual object available after it is returned
     pub fn register(self: *Completions) void {
-        // lnoise.linenoiseSetMultiLine(1);
-        lnoise.linenoiseSetCompletionCallback(callback, self);
         const arena_allocator = self.arena.allocator();
         self.registered = .init(arena_allocator);
+        // lnoise.linenoiseSetMultiLine(1);
+        lnoise.linenoiseSetCompletionCallback(callback, self);
     }
 
     pub fn prompt(self: *Completions) [*c]u8 {
@@ -51,7 +61,9 @@ pub const Completions = struct {
 
     pub fn deinit(self: *Completions) void {
         self.cmd_list.deinit();
+        self.registered.deinit();
         self.arena.deinit();
+        self.callback_arena.deinit();
     }
 
     fn handleCompletableArguments(
@@ -63,6 +75,46 @@ pub const Completions = struct {
         var input = raw_input[last_space_idx + 1 ..];
         var cmd_prefix = raw_input[0 .. last_space_idx + 1];
         // std.debug.print("\r\ninput: {s}\r\ncmd_prefix: {s}\r\n", .{input, cmd_prefix});
+
+        // see if command has registered completer scripts
+        const command = raw_input[0..last_space_idx];
+        // if (input.len == 0 and !std.mem.containsAtLeastScalar(u8, command, ' ', 1)) {
+        //     std.debug.print("\r\n*{any}*\r\n", .{command});
+        //     std.debug.print("registered count: {d}\n", .{self.registered.count()});
+        //     var iter = self.registered.iterator();
+        //     while (iter.next()) |entry| {
+        //         std.debug.print("\r\n{*}: {*}\r\n", .{ entry.key_ptr.*.ptr, entry.value_ptr.*.ptr });
+        //     }
+        // }
+        if (self.registered.get(command)) |path| {
+            completable_files_list = std.ArrayList([]const u8).empty;
+            const arena_allocator = self.arena.allocator();
+
+            const result = try std.process.run(arena_allocator, self.io, .{
+                .argv = &.{path},
+            });
+            defer arena_allocator.free(result.stdout);
+            defer arena_allocator.free(result.stderr);
+
+            var cmd_iter = std.mem.splitScalar(u8, result.stdout, '\n');
+
+            // std.debug.print("\r\ngot here: {s} {s}\r\n", .{ result.stdout, result.stderr });
+
+            while (cmd_iter.next()) |cmd_nxt| {
+                const cmd_completion = try arena_allocator.dupe(u8, cmd_nxt);
+                try completable_files_list.append(arena_allocator, cmd_completion);
+            }
+
+            if (completable_files_list.items.len > 0) {
+                input = completable_files_list.items[0];
+            }
+
+            return .{
+                .completable_files_list = completable_files_list,
+                .input = input,
+                .cmd_prefix = cmd_prefix,
+            };
+        }
 
         if (std.mem.findScalarLast(
             u8,
@@ -141,11 +193,11 @@ fn callback(
     // std.debug.print("\r\nraw_input: *{s}*\r\n", .{raw_input});
     // std.debug.print("\r\nls->buf: {s}\r\n", .{ls.*.buf});
 
-    const self: *Completions = @ptrCast(@alignCast(data));
+    const self: *Completions = @ptrCast(@alignCast(data.?));
 
     // clear previous completion's allocated memory
-    _ = self.arena.reset(.retain_capacity);
-    const arena_allocator = self.arena.allocator();
+    _ = self.callback_arena.reset(.retain_capacity);
+    const arena_allocator = self.callback_arena.allocator();
 
     var completion_list = std.ArrayList([]const u8).empty;
 
