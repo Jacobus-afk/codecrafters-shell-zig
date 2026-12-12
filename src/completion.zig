@@ -79,7 +79,7 @@ pub const Completions = struct {
         // see if command has registered completer scripts
         const first_space_idx = std.mem.findScalar(u8, raw_input, ' ') orelse 0;
         const command = raw_input[0..first_space_idx];
-        const rest = raw_input[first_space_idx + 1 ..];
+        // const rest = raw_input[first_space_idx + 1 ..];
         // check for only a command, and no args
         if (self.registered.get(command)) |path| {
             const arena_allocator = self.arena.allocator();
@@ -87,10 +87,15 @@ pub const Completions = struct {
             try argv.append(arena_allocator, path);
             try argv.append(arena_allocator, command);
 
-            var rest_iter = std.mem.splitBackwardsScalar(u8, rest, ' ');
-            while (rest_iter.next()) |a| {
-                try argv.append(arena_allocator, a);
+            var rest_iter = std.mem.splitBackwardsScalar(u8, raw_input, ' ');
+            var idx: usize = 0;
+            while (idx < 2) : (idx += 1) {
+                const arg = if (rest_iter.next()) |a| a else "";
+                try argv.append(arena_allocator, arg);
             }
+            // while (rest_iter.next()) |a| {
+            //     try argv.append(arena_allocator, a);
+            // }
 
             completable_files_list = std.ArrayList([]const u8).empty;
 
@@ -107,6 +112,7 @@ pub const Completions = struct {
             defer arena_allocator.free(result.stdout);
             defer arena_allocator.free(result.stderr);
 
+            // std.debug.print("\r\n*{s}*\r\n", .{result.stdout});
             var cmd_iter = std.mem.tokenizeScalar(u8, result.stdout, '\n');
 
             while (cmd_iter.next()) |cmd_nxt| {
@@ -114,12 +120,15 @@ pub const Completions = struct {
                 try completable_files_list.append(arena_allocator, cmd_completion);
             }
 
-            if (completable_files_list.items.len > 0) {
+            if (completable_files_list.items.len == 1) {
                 input = completable_files_list.items[0];
             } //else {
             //     try completable_files_list.append(arena_allocator, input);
             // }
 
+            // for (completable_files_list.items) |entry| {
+            //     std.debug.print("\r\n#{s}#\r\n", .{entry});
+            // }
             // std.debug.print("\r\n*{s}*\r\n", .{input});
 
             return .{
