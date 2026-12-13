@@ -267,19 +267,6 @@ pub const Parser = struct {
                         token,
                         prev_token,
                     )) return;
-                    // if (self.commands.lastPtr()) |cmd| {
-                    //     if (prev_token == .redirection) {
-                    //         if (cmd.iowriter_out.?.mode != .passthrough) cmd.iowriter_out.?.filepath = token.string;
-                    //         if (cmd.iowriter_err.?.mode != .passthrough) cmd.iowriter_err.?.filepath = token.string;
-                    //     } else {
-                    //         try cmd.arguments.append(arena_allocator, token.string);
-                    //     }
-                    // } else {
-                    //     // shouldnt get here without atleast an existing Command object
-                    //     const cmd = Command{ .io = self.io, .type = .unknown };
-                    //     try self.commands.append(arena_allocator, cmd);
-                    //     return;
-                    // }
                 },
             }
             prev_token = token.type;

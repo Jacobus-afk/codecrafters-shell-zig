@@ -45,9 +45,6 @@ pub fn complete(ctx: *System, completions: *Completions, cmd: *Command) !Loop {
                 'C' => {
                     if (args.len <= idx + 2) continue; // TODO: maybe error msg?
 
-                    // const path_tmp = args[idx + 1];
-                    // const path_buf = try arena_allocator.alloc(u8, path_tmp + 2);
-                    // const path = try std.mem.print(path_buf, "'{s}'", .{path_tmp});
                     const path = try arena_allocator.dupe(u8, args[idx + 1]);
                     const name = try arena_allocator.dupe(u8, args[idx + 2]);
                     try completions.registered.put(name, path);

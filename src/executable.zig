@@ -66,8 +66,13 @@ pub const CommandList = struct {
 
         var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
         while (iter_path.next()) |dir_path| {
-            const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{ .iterate = true }) catch continue;
+            const dir = std.Io.Dir.openDirAbsolute(
+                io,
+                dir_path,
+                .{ .iterate = true },
+            ) catch continue;
             defer dir.close(io);
+
             try cmd_list.dirFileIterator(
                 arena_allocator,
                 dir,

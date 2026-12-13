@@ -56,7 +56,6 @@ pub fn main(init: std.process.Init) !void {
         );
         defer parser.deinit();
         // std.debug.print("{any}\n", .{lexer.tokens.items});
-        // std.debug.print("{any} {any}\n", .{parser.commands.items[0].string, parser.commands.items[0].arguments.items});
         // std.debug.print("background task {}\n", .{parser.commands.items[0].background});
         // for (parser.commands.items[0].arguments.items) |args| {
         //     std.debug.print("{s}\n", .{args});
@@ -161,15 +160,6 @@ pub fn runExecutable(
 
     try cmd.iowriter_out.?.write(status);
 
-    // const result = try std.process.run(arena_allocator, io, .{
-    //     .argv = args_list.items,
-    // });
-    // defer arena_allocator.free(result.stdout);
-    // defer arena_allocator.free(result.stderr);
-    //
-    // try cmd.iowriter_out.?.write(result.stdout);
-    // try cmd.iowriter_err.?.write(result.stderr);
-    //
     return Loop{ .control = .handled };
 }
 

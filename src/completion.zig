@@ -15,7 +15,6 @@ pub const Completions = struct {
     arena: std.heap.ArenaAllocator,
     callback_arena: std.heap.ArenaAllocator,
     registered: std.StringHashMap([]const u8) = undefined,
-    // registered: std.BufMap = undefined,
 
     pub fn init(
         io: std.Io,
@@ -30,12 +29,6 @@ pub const Completions = struct {
 
         const arena = std.heap.ArenaAllocator.init(allocator);
         const cb_arena = std.heap.ArenaAllocator.init(allocator);
-
-        // const completions = Completions{
-        //     .io = io,
-        //     .cmd_list = cmd_list,
-        //     .arena = arena,
-        // };
 
         return .{
             .io = io,
@@ -74,13 +67,11 @@ pub const Completions = struct {
         var completable_files_list: std.ArrayList([]const u8) = undefined;
         var input = raw_input[last_space_idx + 1 ..];
         var cmd_prefix = raw_input[0 .. last_space_idx + 1];
-        // std.debug.print("\r\ninput: {s}\r\ncmd_prefix: {s}\r\n", .{input, cmd_prefix});
 
         // see if command has registered completer scripts
         const first_space_idx = std.mem.findScalar(u8, raw_input, ' ') orelse 0;
         const command = raw_input[0..first_space_idx];
-        // const rest = raw_input[first_space_idx + 1 ..];
-        // check for only a command, and no args
+
         if (self.registered.get(command)) |path| {
             const arena_allocator = self.arena.allocator();
             var argv = std.ArrayList([]const u8).empty;
@@ -93,9 +84,6 @@ pub const Completions = struct {
                 const arg = if (rest_iter.next()) |a| a else "";
                 try argv.append(arena_allocator, arg);
             }
-            // while (rest_iter.next()) |a| {
-            //     try argv.append(arena_allocator, a);
-            // }
 
             completable_files_list = std.ArrayList([]const u8).empty;
 
@@ -122,14 +110,7 @@ pub const Completions = struct {
 
             if (completable_files_list.items.len == 1) {
                 input = completable_files_list.items[0];
-            } //else {
-            //     try completable_files_list.append(arena_allocator, input);
-            // }
-
-            // for (completable_files_list.items) |entry| {
-            //     std.debug.print("\r\n#{s}#\r\n", .{entry});
-            // }
-            // std.debug.print("\r\n*{s}*\r\n", .{input});
+            }
 
             return .{
                 .completable_files_list = completable_files_list,
@@ -154,7 +135,6 @@ pub const Completions = struct {
                 .input = input,
                 .cmd_prefix = cmd_prefix,
             };
-            // std.debug.print("\r\n*{s}*\r\n", .{ cmd_prefix });
         }
 
         completable_files_list = try self.cmd_list.filesInPath(".", false);
@@ -171,7 +151,8 @@ pub const Completions = struct {
         raw_input: []const u8,
     ) !CompletionArgs {
         if (std.mem.startsWith(u8, raw_input, "./")) {
-            const completable_files_list = try self.cmd_list.filesInPath(".", true);
+            const completable_files_list =
+                try self.cmd_list.filesInPath(".", true);
 
             return .{
                 .completable_files_list = completable_files_list,
@@ -228,20 +209,11 @@ fn callback(
     const input = completable.input;
     const cmd_prefix = completable.cmd_prefix;
 
-    // std.debug.print("\r\nsanity check. input: *{any}*\r\n", .{input});
-    // for (completable_files_list.items) |completable_filename| {
-    //     std.debug.print("*{any}*\r\n", .{completable_filename});
-    // }
-
     for (completable_files_list.items) |completable_filename| {
         if (std.mem.startsWith(u8, completable_filename, input)) {
             completion_list.append(arena_allocator, completable_filename) catch continue;
         }
     }
-
-    // for (completion_list.items) |entry| {
-    //     std.debug.print("\r\ncompletion list: {s}\r\n", .{entry});
-    // }
 
     if (completion_list.items.len < 2) {
         if (completion_list.items.len == 1) {
