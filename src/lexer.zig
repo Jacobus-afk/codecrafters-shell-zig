@@ -7,7 +7,15 @@ const BuiltinType = sys.BuiltinType;
 const CommandType = sys.CommandType;
 const TokenType = sys.TokenType;
 
-const ArgState = enum { single_quoted, double_quoted, separator, normal, escaped, redirected };
+const ArgState = enum {
+    single_quoted,
+    double_quoted,
+    separator,
+    normal,
+    escaped,
+    redirected,
+    background,
+};
 
 pub const Token = struct {
     type: TokenType = .argument,
@@ -25,7 +33,7 @@ pub const Lexer = struct {
 
     pub fn init(
         ctx: *sys.System,
-        command: []const u8,
+        input: []const u8,
     ) !Lexer {
         const arena = std.heap.ArenaAllocator.init(ctx.allocator);
 
@@ -36,18 +44,18 @@ pub const Lexer = struct {
 
         errdefer analyzer.arena.deinit();
 
-        try analyzer.convertToTokens(command);
+        try analyzer.convertToTokens(input);
 
         return analyzer;
     }
 
     fn convertToTokens(
         self: *Lexer,
-        command: []const u8,
+        input: []const u8,
     ) !void {
         const arena_allocator = self.arena.allocator();
 
-        if (command.len == 0) {
+        if (input.len == 0) {
             const cmd_arg = Token{
                 .type = .command,
                 .command_type = .empty,
@@ -62,7 +70,7 @@ pub const Lexer = struct {
         var arg_state = ArgState.normal;
         var prev_arg_state = ArgState.normal;
 
-        for (command) |char| {
+        for (input) |char| {
             const resp = updateArgState(char, &arg_state, &prev_arg_state);
             if (resp.skip_character) continue;
 
@@ -89,6 +97,7 @@ pub const Lexer = struct {
             if (self.tokens.items.len == 0) arg.type = .command;
 
             if (prev_arg_state == .redirected) arg.type = .redirection;
+            if (arg_state == .background) arg.type = .background;
 
             try self.tokens.append(arena_allocator, arg);
         }
@@ -170,6 +179,13 @@ pub const Lexer = struct {
                 switch (arg_state.*) {
                     .single_quoted, .double_quoted, .escaped => return .{ .skip_character = false },
                     else => arg_state.* = .redirected,
+                }
+            },
+
+            '&' => {
+                switch (arg_state.*) {
+                    .single_quoted, .double_quoted, .escaped => return .{ .skip_character = false },
+                    else => arg_state.* = .background,
                 }
             },
 

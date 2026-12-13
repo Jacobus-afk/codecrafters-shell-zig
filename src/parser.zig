@@ -90,6 +90,7 @@ pub const Command = struct {
     executable: ?Executable = null,
     arguments: std.ArrayList([]const u8) = .empty,
     args_string: []const u8 = "",
+    background: bool = false,
 
     pub fn init(
         io: std.Io,
@@ -202,7 +203,11 @@ pub const Parser = struct {
         }
         var prev_token = TokenType.argument;
 
-        for (tokens.items) |token| {
+        // for (tokens.items) |token| {
+        var idx: usize = 0;
+        while (idx < tokens.items.len) : (idx += 1) {
+            const token = tokens.items[idx];
+
             switch (token.type) {
                 .command => {
                     const cmd = try Command.init(
@@ -238,20 +243,43 @@ pub const Parser = struct {
                     }
                 },
 
-                .argument => {
-                    if (self.commands.lastPtr()) |cmd| {
-                        if (prev_token == .redirection) {
-                            if (cmd.iowriter_out.?.mode != .passthrough) cmd.iowriter_out.?.filepath = token.string;
-                            if (cmd.iowriter_err.?.mode != .passthrough) cmd.iowriter_err.?.filepath = token.string;
-                        } else {
-                            try cmd.arguments.append(arena_allocator, token.string);
-                        }
-                    } else {
-                        // shouldnt get here without atleast an existing Command object
+                .background => {
+                    const cmd = self.commands.lastPtr() orelse {
                         const cmd = Command{ .io = self.io, .type = .unknown };
                         try self.commands.append(arena_allocator, cmd);
                         return;
-                    }
+                    };
+
+                    // can add logic here if i have to handle redirects, pipes..
+                    // can a background command be piped?
+                    if (idx + 1 == tokens.items.len) {
+                        cmd.background = true;
+                    } else if (!try self.handleArgument(
+                        arena_allocator,
+                        token,
+                        prev_token,
+                    )) return;
+                },
+
+                .argument => {
+                    if (!try self.handleArgument(
+                        arena_allocator,
+                        token,
+                        prev_token,
+                    )) return;
+                    // if (self.commands.lastPtr()) |cmd| {
+                    //     if (prev_token == .redirection) {
+                    //         if (cmd.iowriter_out.?.mode != .passthrough) cmd.iowriter_out.?.filepath = token.string;
+                    //         if (cmd.iowriter_err.?.mode != .passthrough) cmd.iowriter_err.?.filepath = token.string;
+                    //     } else {
+                    //         try cmd.arguments.append(arena_allocator, token.string);
+                    //     }
+                    // } else {
+                    //     // shouldnt get here without atleast an existing Command object
+                    //     const cmd = Command{ .io = self.io, .type = .unknown };
+                    //     try self.commands.append(arena_allocator, cmd);
+                    //     return;
+                    // }
                 },
             }
             prev_token = token.type;
@@ -260,6 +288,23 @@ pub const Parser = struct {
         for (self.commands.items) |*cmd| {
             try cmd.buildArgsString();
         }
+    }
+
+    fn handleArgument(self: *Parser, allocator: std.mem.Allocator, token: Token, prev_token: TokenType) !bool {
+        if (self.commands.lastPtr()) |cmd| {
+            if (prev_token == .redirection) {
+                if (cmd.iowriter_out.?.mode != .passthrough) cmd.iowriter_out.?.filepath = token.string;
+                if (cmd.iowriter_err.?.mode != .passthrough) cmd.iowriter_err.?.filepath = token.string;
+            } else {
+                try cmd.arguments.append(allocator, token.string);
+            }
+            return true;
+        }
+
+        // shouldnt get here without atleast an existing Command object
+        const cmd = Command{ .io = self.io, .type = .unknown };
+        try self.commands.append(allocator, cmd);
+        return false;
     }
 
     pub fn deinit(self: *Parser) void {

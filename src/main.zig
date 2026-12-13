@@ -56,7 +56,11 @@ pub fn main(init: std.process.Init) !void {
         );
         defer parser.deinit();
         // std.debug.print("{any}\n", .{lexer.tokens.items});
-        // std.debug.print("{any} {any}\n", .{parseher.commands.items[0].string, parseher.commands.items[0].arguments.items});
+        // std.debug.print("{any} {any}\n", .{parser.commands.items[0].string, parser.commands.items[0].arguments.items});
+        // std.debug.print("background task {}\n", .{parser.commands.items[0].background});
+        // for (parser.commands.items[0].arguments.items) |args| {
+        //     std.debug.print("{s}\n", .{args});
+        // }
         // TODO: executor
 
         const loop = try executeCommand(
@@ -142,11 +146,41 @@ pub fn runExecutable(
     // argv[0] = command;
     // @memcpy(argv[1..], args);
 
-    const result = try std.process.run(arena_allocator, io, .{
+    if (!cmd.background) return runInForeground(
+        io,
+        arena_allocator,
+        cmd,
+        args_list,
+    );
+
+    const child = try std.process.spawn(io, .{
         .argv = args_list.items,
     });
-    defer arena_allocator.free(result.stdout);
-    defer arena_allocator.free(result.stderr);
+
+    const status = try std.fmt.allocPrint(arena_allocator, "[1] {d}\n", .{child.id.?});
+
+    try cmd.iowriter_out.?.write(status);
+
+    // const result = try std.process.run(arena_allocator, io, .{
+    //     .argv = args_list.items,
+    // });
+    // defer arena_allocator.free(result.stdout);
+    // defer arena_allocator.free(result.stderr);
+    //
+    // try cmd.iowriter_out.?.write(result.stdout);
+    // try cmd.iowriter_err.?.write(result.stderr);
+    //
+    return Loop{ .control = .handled };
+}
+
+fn runInForeground(io: std.Io, allocator: std.mem.Allocator, cmd: *Command, args_list: std.ArrayList(
+    []const u8,
+)) !Loop {
+    const result = try std.process.run(allocator, io, .{
+        .argv = args_list.items,
+    });
+    defer allocator.free(result.stdout);
+    defer allocator.free(result.stderr);
 
     try cmd.iowriter_out.?.write(result.stdout);
     try cmd.iowriter_err.?.write(result.stderr);

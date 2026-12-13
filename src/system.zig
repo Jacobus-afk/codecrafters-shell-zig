@@ -17,8 +17,14 @@ pub const BuiltinType = enum {
     }
 };
 
-pub const TokenType = enum { command, argument, redirection };
+pub const TokenType = enum {
+    command,
+    argument,
+    redirection,
+    background,
+};
 
+// TODO: do i need notfound, empty and unknown?
 pub const CommandType = enum { builtin, executable, notfound, empty, unknown };
 
 pub const Loop = struct {
