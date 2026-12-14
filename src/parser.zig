@@ -1,6 +1,6 @@
 const std = @import("std");
 
-const Executable = @import("executable.zig").Executable;
+const exe = @import("executable.zig");
 const sys = @import("system.zig");
 
 const CommandKind = sys.CommandKind;
@@ -87,7 +87,7 @@ pub const Command = struct {
     string: []const u8 = "",
     kind: CommandKind = .unknown,
     builtin_kind: BuiltinKind = .unknown,
-    executable: ?Executable = null,
+    // executable: ?Executable = null,
     arguments: std.ArrayList([]const u8) = .empty,
     args_string: []const u8 = "",
     background: bool = false,
@@ -113,6 +113,12 @@ pub const Command = struct {
         return cmd;
     }
 
+    pub fn deinit(self: *Command) void {
+        if (self.arena) |*arena| {
+            arena.deinit();
+        }
+    }
+
     fn handleCommandPermutations(
         self: *Command,
         io: std.Io,
@@ -125,9 +131,20 @@ pub const Command = struct {
             return;
         }
 
-        if (try Executable.find(io, arena_allocator, path, self.string)) |executable| {
+        if (std.mem.startsWith(u8, self.string, "./")) {
+            if (try exe.find(io, arena_allocator, ".", self.string)) |cmd_path| {
+                arena_allocator.free(cmd_path);
+                // std.debug.print("{s}: {s}\n", .{ executable.name, executable.path });
+                self.kind = .executable;
+                // self.executable = executable;
+                return;
+            }
+        }
+
+        if (try exe.find(io, arena_allocator, path, self.string)) |cmd_path| {
+            arena_allocator.free(cmd_path);
             self.kind = .executable;
-            self.executable = executable;
+            // self.executable = executable;
             return;
         }
 
@@ -148,12 +165,6 @@ pub const Command = struct {
         try parsed_args_string.append(arena_allocator, '\n');
 
         self.args_string = try parsed_args_string.toOwnedSlice(arena_allocator);
-    }
-
-    pub fn deinit(self: *Command) void {
-        if (self.arena) |*arena| {
-            arena.deinit();
-        }
     }
 };
 
@@ -190,6 +201,13 @@ pub const Parser = struct {
         try parser.buildCommands(tokens);
 
         return parser;
+    }
+
+    pub fn deinit(self: *Parser) void {
+        for (self.commands.items) |*cmd| {
+            cmd.deinit();
+        }
+        self.arena.deinit();
     }
 
     fn buildCommands(self: *Parser, tokens: std.ArrayList(Token)) !void {
@@ -292,12 +310,5 @@ pub const Parser = struct {
         const cmd = Command{ .io = self.io, .kind = .unknown };
         try self.commands.append(allocator, cmd);
         return false;
-    }
-
-    pub fn deinit(self: *Parser) void {
-        for (self.commands.items) |*cmd| {
-            cmd.deinit();
-        }
-        self.arena.deinit();
     }
 };

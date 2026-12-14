@@ -8,7 +8,7 @@ const Completions = @import("completion.zig").Completions;
 
 const Command = @import("parser.zig").Command;
 
-const Executable = @import("executable.zig").Executable;
+const exe = @import("executable.zig");
 
 const Lexer = @import("lexer.zig").Lexer;
 
@@ -148,9 +148,9 @@ pub fn @"type"(
         if (cmd != null) {
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
         } else {
-            if (try Executable.find(ctx.io, arena_allocator, path, arg)) |executable| {
-                defer executable.deinit();
-                try ctx.stdout.print("{s} is {s}\n", .{ executable.name, executable.path });
+            if (try exe.find(ctx.io, arena_allocator, path, arg)) |cmd_path| {
+                defer arena_allocator.free(cmd_path);
+                try ctx.stdout.print("{s} is {s}\n", .{ arg, cmd_path });
             } else {
                 try ctx.stdout.print("{s}: not found\n", .{arg});
             }

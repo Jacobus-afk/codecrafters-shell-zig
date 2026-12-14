@@ -123,14 +123,15 @@ pub fn runExecutable(
     allocator: std.mem.Allocator,
     cmd: *Command,
 ) !Loop {
-    const exe = cmd.executable orelse return Loop{ .control = .unknown };
+    // const exe = cmd.executable orelse return Loop{ .control = .unknown };
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const arena_allocator = arena.allocator();
 
     var args_list = std.ArrayList([]const u8).empty;
-    try args_list.append(arena_allocator, exe.name);
+    // std.debug.print("{s}\n", .{cmd.string});
+    try args_list.append(arena_allocator, cmd.string);
 
     for (cmd.arguments.items) |argument| {
         try args_list.append(arena_allocator, argument);

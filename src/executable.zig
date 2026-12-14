@@ -2,45 +2,66 @@ const std = @import("std");
 const BuiltinKind = @import("system.zig").BuiltinKind;
 const System = @import("system.zig").System;
 
-pub const Executable = struct {
-    // TODO: use arena allocator
-    allocator: std.mem.Allocator,
-    name: []const u8,
-    path: []const u8,
-
-    // TODO: handle exceptions better
-    pub fn find(
-        io: std.Io,
-        allocator: std.mem.Allocator,
-        path: []const u8,
-        target: []const u8,
-    ) !?Executable {
-        var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
-        while (iter_path.next()) |dir_path| {
-            const cmd_path = try std.fs.path.join(allocator, &.{ dir_path, target });
-            var owned = true;
-            defer if (owned) allocator.free(cmd_path);
-
-            std.Io.Dir.accessAbsolute(io, cmd_path, .{}) catch continue;
-
-            const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{}) catch continue;
-
-            if (isExecutable(io, dir, target)) {
-                owned = false;
-                return .{
-                    .allocator = allocator,
-                    .name = target,
-                    .path = cmd_path,
-                };
-            }
-        }
-        return null;
-    }
-
-    pub fn deinit(self: Executable) void {
-        self.allocator.free(self.path);
-    }
-};
+// pub const Executable = struct {
+//     // TODO: use arena allocator
+//     allocator: std.mem.Allocator,
+//     name: []const u8,
+//     // path: []const u8,
+//
+//     pub fn init(
+//         io: std.Io,
+//         allocator: std.mem.Allocator,
+//         path: []const u8,
+//         target: []const u8,
+//     ) !?Executable {
+//         if (try find(io, allocator, path, target)) |cmd_path| {
+//             allocator.free(cmd_path);
+//             return .{
+//                 .allocator = allocator,
+//                 .name = target,
+//             };
+//         }
+//
+//         return null;
+//     }
+//
+//     // TODO: handle exceptions better
+//     // pub fn find(
+//     //     io: std.Io,
+//     //     allocator: std.mem.Allocator,
+//     //     path: []const u8,
+//     //     target: []const u8,
+//     // ) !?Executable {
+//     //     var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
+//     //     while (iter_path.next()) |dir_path| {
+//     //         // const cmd_path = try std.fs.path.join(allocator, &.{ dir_path, target });
+//     //         // var owned = true;
+//     //         // defer if (owned) allocator.free(cmd_path);
+//     //
+//     //         // std.Io.Dir.accessAbsolute(io, cmd_path, .{}) catch continue;
+//     //
+//     //         // const dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{}) catch continue;
+//     //         const dir = if (std.mem.startsWith(u8, dir_path, "/"))
+//     //             std.Io.Dir.openDirAbsolute(io, dir_path, .{}) catch continue
+//     //         else
+//     //             std.Io.Dir.cwd().openDir(io, dir_path, .{}) catch continue;
+//     //
+//     //         if (isExecutable(io, dir, target)) {
+//     //             // owned = false;
+//     //             return .{
+//     //                 .allocator = allocator,
+//     //                 .name = target,
+//     //                 // .path = cmd_path,
+//     //             };
+//     //         }
+//     //     }
+//     //     return null;
+//     // }
+//
+//     // pub fn deinit(self: Executable) void {
+//     //     self.allocator.free(self.path);
+//     // }
+// };
 
 pub const CommandList = struct {
     io: std.Io,
@@ -162,6 +183,30 @@ pub const CommandList = struct {
         self.arena.deinit();
     }
 };
+
+pub fn find(
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    path: []const u8,
+    target: []const u8,
+) !?[]const u8 {
+    var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
+    while (iter_path.next()) |dir_path| {
+        const dir = if (std.mem.startsWith(u8, dir_path, "/"))
+            std.Io.Dir.openDirAbsolute(io, dir_path, .{}) catch continue
+        else
+            std.Io.Dir.cwd().openDir(io, dir_path, .{}) catch continue;
+
+        defer dir.close(io);
+
+        if (isExecutable(io, dir, target)) {
+            const cmd_path = try std.fs.path.join(allocator, &.{ dir_path, target });
+
+            return cmd_path;
+        }
+    }
+    return null;
+}
 
 fn isExecutable(
     io: std.Io,
