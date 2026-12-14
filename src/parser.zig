@@ -87,7 +87,6 @@ pub const Command = struct {
     string: []const u8 = "",
     kind: CommandKind = .unknown,
     builtin_kind: BuiltinKind = .unknown,
-    // executable: ?Executable = null,
     arguments: std.ArrayList([]const u8) = .empty,
     args_string: []const u8 = "",
     background: bool = false,
@@ -134,9 +133,7 @@ pub const Command = struct {
         if (std.mem.startsWith(u8, self.string, "./")) {
             if (try exe.find(io, arena_allocator, ".", self.string)) |cmd_path| {
                 arena_allocator.free(cmd_path);
-                // std.debug.print("{s}: {s}\n", .{ executable.name, executable.path });
                 self.kind = .executable;
-                // self.executable = executable;
                 return;
             }
         }
@@ -144,7 +141,6 @@ pub const Command = struct {
         if (try exe.find(io, arena_allocator, path, self.string)) |cmd_path| {
             arena_allocator.free(cmd_path);
             self.kind = .executable;
-            // self.executable = executable;
             return;
         }
 
@@ -221,7 +217,6 @@ pub const Parser = struct {
         }
         var prev_token = TokenKind.argument;
 
-        // for (tokens.items) |token| {
         var idx: usize = 0;
         while (idx < tokens.items.len) : (idx += 1) {
             const token = tokens.items[idx];
