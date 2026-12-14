@@ -3,9 +3,9 @@ const std = @import("std");
 const Executable = @import("executable.zig").Executable;
 const sys = @import("system.zig");
 
-const CommandType = sys.CommandType;
-const BuiltinType = sys.BuiltinType;
-const TokenType = sys.TokenType;
+const CommandKind = sys.CommandKind;
+const BuiltinKind = sys.BuiltinKind;
+const TokenKind = sys.TokenKind;
 
 const Token = @import("lexer.zig").Token;
 
@@ -85,8 +85,8 @@ pub const Command = struct {
     iowriter_err: ?Writer = null,
     arena: ?std.heap.ArenaAllocator = null,
     string: []const u8 = "",
-    type: CommandType = .unknown,
-    builtin_type: BuiltinType = .unknown,
+    kind: CommandKind = .unknown,
+    builtin_kind: BuiltinKind = .unknown,
     executable: ?Executable = null,
     arguments: std.ArrayList([]const u8) = .empty,
     args_string: []const u8 = "",
@@ -119,19 +119,19 @@ pub const Command = struct {
         path: []const u8,
     ) !void {
         const arena_allocator = self.arena.?.allocator();
-        if (std.meta.stringToEnum(BuiltinType, self.string)) |cmd_enum| {
-            self.type = .builtin;
-            self.builtin_type = cmd_enum;
+        if (std.meta.stringToEnum(BuiltinKind, self.string)) |cmd_enum| {
+            self.kind = .builtin;
+            self.builtin_kind = cmd_enum;
             return;
         }
 
         if (try Executable.find(io, arena_allocator, path, self.string)) |executable| {
-            self.type = .executable;
+            self.kind = .executable;
             self.executable = executable;
             return;
         }
 
-        self.type = .notfound;
+        self.kind = .notfound;
     }
 
     pub fn buildArgsString(self: *Command) !void {
@@ -197,18 +197,18 @@ pub const Parser = struct {
         const arena_allocator = self.arena.allocator();
 
         if (tokens.items.len == 0) {
-            const cmd = Command{ .io = self.io, .type = .empty };
+            const cmd = Command{ .io = self.io, .kind = .empty };
             try self.commands.append(arena_allocator, cmd);
             return;
         }
-        var prev_token = TokenType.argument;
+        var prev_token = TokenKind.argument;
 
         // for (tokens.items) |token| {
         var idx: usize = 0;
         while (idx < tokens.items.len) : (idx += 1) {
             const token = tokens.items[idx];
 
-            switch (token.type) {
+            switch (token.kind) {
                 .command => {
                     const cmd = try Command.init(
                         self.io,
@@ -223,7 +223,7 @@ pub const Parser = struct {
 
                 .redirection => {
                     const cmd = self.commands.lastPtr() orelse {
-                        const cmd = Command{ .io = self.io, .type = .unknown };
+                        const cmd = Command{ .io = self.io, .kind = .unknown };
                         try self.commands.append(arena_allocator, cmd);
                         return;
                     };
@@ -231,7 +231,7 @@ pub const Parser = struct {
                     const redirections = enum { @">", @"1>", @"2>", @">>", @"1>>", @"2>>" };
 
                     const str_enum = std.meta.stringToEnum(redirections, token.string) orelse {
-                        cmd.type = .unknown;
+                        cmd.kind = .unknown;
                         return;
                     };
 
@@ -245,7 +245,7 @@ pub const Parser = struct {
 
                 .background => {
                     const cmd = self.commands.lastPtr() orelse {
-                        const cmd = Command{ .io = self.io, .type = .unknown };
+                        const cmd = Command{ .io = self.io, .kind = .unknown };
                         try self.commands.append(arena_allocator, cmd);
                         return;
                     };
@@ -269,7 +269,7 @@ pub const Parser = struct {
                     )) return;
                 },
             }
-            prev_token = token.type;
+            prev_token = token.kind;
         }
 
         for (self.commands.items) |*cmd| {
@@ -277,7 +277,7 @@ pub const Parser = struct {
         }
     }
 
-    fn handleArgument(self: *Parser, allocator: std.mem.Allocator, token: Token, prev_token: TokenType) !bool {
+    fn handleArgument(self: *Parser, allocator: std.mem.Allocator, token: Token, prev_token: TokenKind) !bool {
         if (self.commands.lastPtr()) |cmd| {
             if (prev_token == .redirection) {
                 if (cmd.iowriter_out.?.mode != .passthrough) cmd.iowriter_out.?.filepath = token.string;
@@ -289,7 +289,7 @@ pub const Parser = struct {
         }
 
         // shouldnt get here without atleast an existing Command object
-        const cmd = Command{ .io = self.io, .type = .unknown };
+        const cmd = Command{ .io = self.io, .kind = .unknown };
         try self.commands.append(allocator, cmd);
         return false;
     }

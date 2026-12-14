@@ -2,7 +2,7 @@ const std = @import("std");
 
 const LoopControls = enum { exit, handled, notfound, unknown };
 
-pub const BuiltinType = enum {
+pub const BuiltinKind = enum {
     exit,
     echo,
     type,
@@ -12,12 +12,12 @@ pub const BuiltinType = enum {
     jobs,
     unknown,
 
-    pub fn name(self: BuiltinType) [:0]const u8 {
+    pub fn name(self: BuiltinKind) [:0]const u8 {
         return @tagName(self);
     }
 };
 
-pub const TokenType = enum {
+pub const TokenKind = enum {
     command,
     argument,
     redirection,
@@ -25,7 +25,7 @@ pub const TokenType = enum {
 };
 
 // TODO: do i need notfound, empty and unknown?
-pub const CommandType = enum { builtin, executable, notfound, empty, unknown };
+pub const CommandKind = enum { builtin, executable, notfound, empty, unknown };
 
 pub const Loop = struct {
     control: LoopControls,

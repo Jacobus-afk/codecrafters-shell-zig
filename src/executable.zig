@@ -1,5 +1,5 @@
 const std = @import("std");
-const BuiltinType = @import("system.zig").BuiltinType;
+const BuiltinKind = @import("system.zig").BuiltinKind;
 const System = @import("system.zig").System;
 
 pub const Executable = struct {
@@ -60,7 +60,7 @@ pub const CommandList = struct {
         };
         const arena_allocator = cmd_list.arena.allocator();
 
-        inline for (comptime std.enums.values(BuiltinType)) |cmd| {
+        inline for (comptime std.enums.values(BuiltinKind)) |cmd| {
             try put(arena_allocator, &cmd_list.exe_names, cmd.name());
         }
 

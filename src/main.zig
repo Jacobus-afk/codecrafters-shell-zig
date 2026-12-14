@@ -92,10 +92,10 @@ pub fn executeCommand(
 ) !Loop {
     // TODO: handle multiple commands in the loop.. returns wont work
     for (parser.commands.items) |*cmd| {
-        switch (cmd.type) {
+        switch (cmd.kind) {
             .empty => return Loop{ .control = .handled },
             .builtin => {
-                switch (cmd.builtin_type) {
+                switch (cmd.builtin_kind) {
                     .exit => return Loop{ .control = .exit },
                     .echo => return builtin_cmds.echo(cmd),
                     .type => return builtin_cmds.type(lexer),

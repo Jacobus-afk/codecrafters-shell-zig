@@ -3,9 +3,9 @@ const std = @import("std");
 const sys = @import("system.zig");
 const exe = @import("executable.zig");
 
-const BuiltinType = sys.BuiltinType;
-const CommandType = sys.CommandType;
-const TokenType = sys.TokenType;
+const BuiltinKind = sys.BuiltinKind;
+const CommandKind = sys.CommandKind;
+const TokenKind = sys.TokenKind;
 
 const ArgState = enum {
     single_quoted,
@@ -18,9 +18,9 @@ const ArgState = enum {
 };
 
 pub const Token = struct {
-    type: TokenType = .argument,
-    command_type: CommandType = .unknown,
-    builtin_type: BuiltinType = .unknown,
+    kind: TokenKind = .argument,
+    command_kind: CommandKind = .unknown,
+    builtin_kind: BuiltinKind = .unknown,
     string: []const u8 = "",
 };
 
@@ -57,8 +57,8 @@ pub const Lexer = struct {
 
         if (input.len == 0) {
             const cmd_arg = Token{
-                .type = .command,
-                .command_type = .empty,
+                .kind = .command,
+                .command_kind = .empty,
             };
 
             try self.tokens.append(arena_allocator, cmd_arg);
@@ -79,9 +79,9 @@ pub const Lexer = struct {
                     .string = try parsed_arg.toOwnedSlice(arena_allocator),
                 };
 
-                if (self.tokens.items.len == 0) arg.type = .command;
+                if (self.tokens.items.len == 0) arg.kind = .command;
 
-                if (prev_arg_state == .redirected) arg.type = .redirection;
+                if (prev_arg_state == .redirected) arg.kind = .redirection;
 
                 try self.tokens.append(arena_allocator, arg);
             } else {
@@ -94,10 +94,10 @@ pub const Lexer = struct {
                 .string = try parsed_arg.toOwnedSlice(arena_allocator),
             };
 
-            if (self.tokens.items.len == 0) arg.type = .command;
+            if (self.tokens.items.len == 0) arg.kind = .command;
 
-            if (prev_arg_state == .redirected) arg.type = .redirection;
-            if (arg_state == .background) arg.type = .background;
+            if (prev_arg_state == .redirected) arg.kind = .redirection;
+            if (arg_state == .background) arg.kind = .background;
 
             try self.tokens.append(arena_allocator, arg);
         }

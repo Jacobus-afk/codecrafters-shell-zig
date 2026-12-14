@@ -143,7 +143,7 @@ pub fn @"type"(
 
     for (args) |argument| {
         const arg = argument.string;
-        const cmd = std.meta.stringToEnum(sys.BuiltinType, arg);
+        const cmd = std.meta.stringToEnum(sys.BuiltinKind, arg);
 
         if (cmd != null) {
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
