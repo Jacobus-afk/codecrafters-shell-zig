@@ -37,6 +37,14 @@ pub const Jobs = struct {
     }
 
     pub fn add(self: *Jobs, pid: Id, cmd: []const []const u8) !u16 {
+        self.job_number = if (self.list.items.len == 0) 0 else blk: {
+            var highest: u16 = 0;
+            for (self.list.items) |job| {
+                if (job.number > highest) highest = job.number;
+            }
+            break :blk highest;
+        };
+
         const arena_allocator = self.arena.allocator();
         self.job_number += 1;
 
