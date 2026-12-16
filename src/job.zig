@@ -56,18 +56,33 @@ pub const Jobs = struct {
     }
 
     pub fn printStatus(self: *Jobs, stdout: *std.Io.Writer) !void {
-        var idx = self.list.items.len;
+        const len = self.list.items.len;
+        if (len == 0) return;
 
-        if (idx == 0) return;
-
-        idx -= 1;
-
-        var job = self.list.items[idx];
-        try stdout.print("[{d}]+ {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
-
-        while (idx > 0) : (idx -= 1) {
-            job = self.list.items[idx];
-            try stdout.print("[{d}]+ {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+        for (self.list.items, 0..) |job, idx| {
+            if (len == idx + 2) {
+                try stdout.print("[{d}]-  {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+            } else if (len == idx + 1) {
+                try stdout.print("[{d}]+  {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+            } else {
+                try stdout.print("[{d}]   {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+            }
         }
+
+        //     var idx: usize = 0;
+        //
+        //     var job = self.list.items[idx];
+        //     try stdout.print("[{d}]+ {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+        //
+        //     if (self.list.items.len == 1) return;
+        //
+        //     idx += 1;
+        //     var job = self.list.items[idx];
+        //     try stdout.print("[{d}]+ {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+        //
+        //     while (idx > 0) : (idx -= 1) {
+        //         job = self.list.items[idx];
+        //         try stdout.print("[{d}]+ {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+        //     }
     }
 };
