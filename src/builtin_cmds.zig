@@ -1,18 +1,21 @@
 const std = @import("std");
 
+const exe = @import("executable.zig");
 const sys = @import("system.zig");
+
 const System = sys.System;
 const Loop = sys.Loop;
 
+const Jobs = @import("job.zig").Jobs;
 const Completions = @import("completion.zig").Completions;
-
+const Lexer = @import("lexer.zig").Lexer;
 const Command = @import("parser.zig").Command;
 
-const exe = @import("executable.zig");
 
-const Lexer = @import("lexer.zig").Lexer;
 
-pub fn jobs() !Loop {
+pub fn jobs_cmd(ctx: *System, jobs: *Jobs) !Loop {
+    try jobs.printStatus(ctx.stdout);
+
     return .{ .control = .handled };
 }
 

@@ -89,7 +89,7 @@ pub const Completions = struct {
 
             var env: std.process.Environ.Map = .init(arena_allocator);
             defer env.deinit();
-            const raw_input_len = try std.fmt.allocPrint(arena_allocator, "{d}", .{raw_input.len});
+            const raw_input_len = try arena_allocator.print("{d}", .{raw_input.len});
             try env.put("COMP_LINE", raw_input);
             try env.put("COMP_POINT", raw_input_len);
 

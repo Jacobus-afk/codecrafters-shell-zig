@@ -1,16 +1,16 @@
 const std = @import("std");
 
+const builtin_cmds = @import("builtin_cmds.zig");
+const executor = @import("executor.zig");
+
 const Completions = @import("completion.zig").Completions;
-
+const Jobs = @import("job.zig").Jobs;
 const Lexer = @import("lexer.zig").Lexer;
-
-const Parser = @import("parser.zig").Parser;
 const Command = @import("parser.zig").Command;
-
+const Parser = @import("parser.zig").Parser;
 const Loop = @import("system.zig").Loop;
 const System = @import("system.zig").System;
 
-const builtin_cmds = @import("builtin_cmds.zig");
 
 pub fn main(init: std.process.Init) !void {
     var stdin_buffer: [4096]u8 = undefined;
@@ -26,6 +26,9 @@ pub fn main(init: std.process.Init) !void {
         .io = init.io,
         .env_map = init.environ_map,
     };
+
+    var jobs = Jobs.init(ctx.allocator);
+    defer jobs.deinit();
 
     var completions = try Completions.init(
         ctx.io,
@@ -62,12 +65,13 @@ pub fn main(init: std.process.Init) !void {
         // }
         // TODO: executor
 
-        const loop = try executeCommand(
+        const loop = try executor.run(
             &lexer,
             ctx.io,
             ctx.allocator,
             &parser,
             &completions,
+            &jobs,
         );
 
         switch (loop.control) {
@@ -83,95 +87,95 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 
-pub fn executeCommand(
-    lexer: *Lexer,
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    parser: *Parser,
-    completions: *Completions,
-) !Loop {
-    // TODO: handle multiple commands in the loop.. returns wont work
-    for (parser.commands.items) |*cmd| {
-        switch (cmd.kind) {
-            .empty => return Loop{ .control = .handled },
-            .builtin => {
-                switch (cmd.builtin_kind) {
-                    .exit => return Loop{ .control = .exit },
-                    .echo => return builtin_cmds.echo(cmd),
-                    .type => return builtin_cmds.type(lexer),
-                    .pwd => return builtin_cmds.pwd(lexer.ctx),
-                    .cd => return builtin_cmds.cd(lexer),
-                    .complete => return builtin_cmds.complete(lexer.ctx, completions, cmd),
-                    .jobs => return builtin_cmds.jobs(),
-                    else => return Loop{ .control = .unknown },
-                }
-            },
-            .executable => return runExecutable(
-                io,
-                allocator,
-                cmd,
-            ),
-            .notfound => return Loop{ .control = .notfound },
-            else => return Loop{ .control = .unknown },
-        }
-    }
-    return Loop{ .control = .unknown };
-}
+// pub fn executeCommand(
+//     lexer: *Lexer,
+//     io: std.Io,
+//     allocator: std.mem.Allocator,
+//     parser: *Parser,
+//     completions: *Completions,
+// ) !Loop {
+//     // TODO: handle multiple commands in the loop.. returns wont work
+//     for (parser.commands.items) |*cmd| {
+//         switch (cmd.kind) {
+//             .empty => return Loop{ .control = .handled },
+//             .builtin => {
+//                 switch (cmd.builtin_kind) {
+//                     .exit => return Loop{ .control = .exit },
+//                     .echo => return builtin_cmds.echo(cmd),
+//                     .type => return builtin_cmds.type(lexer),
+//                     .pwd => return builtin_cmds.pwd(lexer.ctx),
+//                     .cd => return builtin_cmds.cd(lexer),
+//                     .complete => return builtin_cmds.complete(lexer.ctx, completions, cmd),
+//                     .jobs => return builtin_cmds.jobs(),
+//                     else => return Loop{ .control = .unknown },
+//                 }
+//             },
+//             .executable => return runExecutable(
+//                 io,
+//                 allocator,
+//                 cmd,
+//             ),
+//             .notfound => return Loop{ .control = .notfound },
+//             else => return Loop{ .control = .unknown },
+//         }
+//     }
+//     return Loop{ .control = .unknown };
+// }
 
-pub fn runExecutable(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    cmd: *Command,
-) !Loop {
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    defer arena.deinit();
-    const arena_allocator = arena.allocator();
-
-    var args_list = std.ArrayList([]const u8).empty;
-    try args_list.append(arena_allocator, cmd.string);
-
-    for (cmd.arguments.items) |argument| {
-        try args_list.append(arena_allocator, argument);
-    }
-
-    // to do this without ArrayList
-    //
-    // const args = [][]const u8{"-la", "/tmp"};
-    // const command = []const u8{"ls"};
-    // const argv = try allocator.alloc([]const u8, args.len + 1);
-    // defer allocator.free(argv);
-    // argv[0] = command;
-    // @memcpy(argv[1..], args);
-
-    if (!cmd.background) return runInForeground(
-        io,
-        arena_allocator,
-        cmd,
-        args_list,
-    );
-
-    const child = try std.process.spawn(io, .{
-        .argv = args_list.items,
-    });
-
-    const status = try std.fmt.allocPrint(arena_allocator, "[1] {d}\n", .{child.id.?});
-
-    try cmd.iowriter_out.?.write(status);
-
-    return Loop{ .control = .handled };
-}
-
-fn runInForeground(io: std.Io, allocator: std.mem.Allocator, cmd: *Command, args_list: std.ArrayList(
-    []const u8,
-)) !Loop {
-    const result = try std.process.run(allocator, io, .{
-        .argv = args_list.items,
-    });
-    defer allocator.free(result.stdout);
-    defer allocator.free(result.stderr);
-
-    try cmd.iowriter_out.?.write(result.stdout);
-    try cmd.iowriter_err.?.write(result.stderr);
-
-    return Loop{ .control = .handled };
-}
+// pub fn runExecutable(
+//     io: std.Io,
+//     allocator: std.mem.Allocator,
+//     cmd: *Command,
+// ) !Loop {
+//     var arena = std.heap.ArenaAllocator.init(allocator);
+//     defer arena.deinit();
+//     const arena_allocator = arena.allocator();
+//
+//     var args_list = std.ArrayList([]const u8).empty;
+//     try args_list.append(arena_allocator, cmd.string);
+//
+//     for (cmd.arguments.items) |argument| {
+//         try args_list.append(arena_allocator, argument);
+//     }
+//
+//     // to do this without ArrayList
+//     //
+//     // const args = [][]const u8{"-la", "/tmp"};
+//     // const command = []const u8{"ls"};
+//     // const argv = try allocator.alloc([]const u8, args.len + 1);
+//     // defer allocator.free(argv);
+//     // argv[0] = command;
+//     // @memcpy(argv[1..], args);
+//
+//     if (!cmd.background) return runInForeground(
+//         io,
+//         arena_allocator,
+//         cmd,
+//         args_list,
+//     );
+//
+//     const child = try std.process.spawn(io, .{
+//         .argv = args_list.items,
+//     });
+//
+//     const status = try std.fmt.allocPrint(arena_allocator, "[1] {d}\n", .{child.id.?});
+//
+//     try cmd.iowriter_out.?.write(status);
+//
+//     return Loop{ .control = .handled };
+// }
+//
+// fn runInForeground(io: std.Io, allocator: std.mem.Allocator, cmd: *Command, args_list: std.ArrayList(
+//     []const u8,
+// )) !Loop {
+//     const result = try std.process.run(allocator, io, .{
+//         .argv = args_list.items,
+//     });
+//     defer allocator.free(result.stdout);
+//     defer allocator.free(result.stderr);
+//
+//     try cmd.iowriter_out.?.write(result.stdout);
+//     try cmd.iowriter_err.?.write(result.stderr);
+//
+//     return Loop{ .control = .handled };
+// }
