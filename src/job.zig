@@ -59,30 +59,43 @@ pub const Jobs = struct {
         const len = self.list.items.len;
         if (len == 0) return;
 
+        self.checkBackgroundJobs();
+
+        const arena_allocator = self.arena.allocator();
+        var doneJobs = std.ArrayList(usize).empty;
+        defer doneJobs.deinit(arena_allocator);
+
         for (self.list.items, 0..) |job, idx| {
+            var command = job.command;
+            if (job.status == .Done) {
+                try doneJobs.insert(arena_allocator, 0, idx);
+                command = std.mem.trimEnd(u8, command, " &");
+            }
             if (len == idx + 2) {
-                try stdout.print("[{d}]-  {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+                try stdout.print("[{d}]-  {s: <24}{s}\n", .{ job.number, job.status.name(), command });
             } else if (len == idx + 1) {
-                try stdout.print("[{d}]+  {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+                try stdout.print("[{d}]+  {s: <24}{s}\n", .{ job.number, job.status.name(), command });
             } else {
-                try stdout.print("[{d}]   {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
+                try stdout.print("[{d}]   {s: <24}{s}\n", .{ job.number, job.status.name(), command });
             }
         }
 
-        //     var idx: usize = 0;
-        //
-        //     var job = self.list.items[idx];
-        //     try stdout.print("[{d}]+ {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
-        //
-        //     if (self.list.items.len == 1) return;
-        //
-        //     idx += 1;
-        //     var job = self.list.items[idx];
-        //     try stdout.print("[{d}]+ {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
-        //
-        //     while (idx > 0) : (idx -= 1) {
-        //         job = self.list.items[idx];
-        //         try stdout.print("[{d}]+ {s: <24}{s}\n", .{ job.number, job.status.name(), job.command });
-        //     }
+        self.reapDoneBackgroundJobs(doneJobs);
+    }
+
+    fn checkBackgroundJobs(self: *Jobs) void {
+        for (self.list.items) |*job| {
+            if (job.status == .Done) continue;
+
+            if (std.c.waitpid(job.process_id, null, std.c.W.NOHANG) > 0) job.status = .Done;
+        }
+    }
+
+    fn reapDoneBackgroundJobs(self: *Jobs, doneJobs: std.ArrayList(usize)) void {
+        // doneJobs have to be populated in reverse order for this to work
+
+        for (doneJobs.items) |idx| {
+            _ = self.list.orderedRemove(idx);
+        }
     }
 };
