@@ -39,6 +39,7 @@ pub fn main(init: std.process.Init) !void {
     defer completions.deinit();
 
     while (true) {
+        try jobs.updateBackgroundJobs(ctx.stdout, .Done);
         const line = completions.prompt();
         defer std.c.free(line);
 

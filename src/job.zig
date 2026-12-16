@@ -55,22 +55,51 @@ pub const Jobs = struct {
         return self.job_number;
     }
 
-    pub fn printStatus(self: *Jobs, stdout: *std.Io.Writer) !void {
+    pub fn updateBackgroundJobs(
+        self: *Jobs,
+        stdout: *std.Io.Writer,
+        filter: ?JobStatus,
+    ) !void {
         const len = self.list.items.len;
         if (len == 0) return;
 
         self.checkBackgroundJobs();
 
         const arena_allocator = self.arena.allocator();
-        var doneJobs = std.ArrayList(usize).empty;
+
+        var doneJobs = try self.printStatusesFiltered(
+            stdout,
+            arena_allocator,
+            filter,
+        ) orelse return;
+
         defer doneJobs.deinit(arena_allocator);
 
+        self.reapDoneBackgroundJobs(doneJobs);
+    }
+
+    fn printStatusesFiltered(
+        self: *Jobs,
+        stdout: *std.Io.Writer,
+        allocator: std.mem.Allocator,
+        filter: ?JobStatus,
+    ) !?std.ArrayList(usize) {
+        const len = self.list.items.len;
+        if (len == 0) return null;
+
+        var doneJobs = std.ArrayList(usize).empty;
+
         for (self.list.items, 0..) |job, idx| {
+            if (filter) |flt| {
+                if (job.status != flt) continue;
+            }
+
             var command = job.command;
             if (job.status == .Done) {
-                try doneJobs.insert(arena_allocator, 0, idx);
+                try doneJobs.insert(allocator, 0, idx);
                 command = std.mem.trimEnd(u8, command, " &");
             }
+
             if (len == idx + 2) {
                 try stdout.print("[{d}]-  {s: <24}{s}\n", .{ job.number, job.status.name(), command });
             } else if (len == idx + 1) {
@@ -80,7 +109,7 @@ pub const Jobs = struct {
             }
         }
 
-        self.reapDoneBackgroundJobs(doneJobs);
+        return doneJobs;
     }
 
     fn checkBackgroundJobs(self: *Jobs) void {

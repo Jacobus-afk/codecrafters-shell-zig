@@ -14,7 +14,7 @@ const Command = @import("parser.zig").Command;
 
 
 pub fn jobs_cmd(ctx: *System, jobs: *Jobs) !Loop {
-    try jobs.printStatus(ctx.stdout);
+    try jobs.updateBackgroundJobs(ctx.stdout, null);
 
     return .{ .control = .handled };
 }
