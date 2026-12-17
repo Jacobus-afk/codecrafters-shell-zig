@@ -108,12 +108,10 @@ fn runInBackground(
     try cmd.file_man_stdout.?.write(status);
 
     return true;
-    // return Loop{ .control = .handled };
 }
 
 fn runInForeground(
     io: std.Io,
-    // allocator: std.mem.Allocator,
     cmd: *Command,
     args_list: std.ArrayList([]const u8),
 ) !bool {
@@ -126,9 +124,6 @@ fn runInForeground(
     else
         false;
 
-    // const result = try std.process.run(allocator, io, .{
-    //     .argv = args_list.items,
-    // });
     var child = try std.process.spawn(io, .{
         .argv = args_list.items,
         .stdout = if (stdout_file_exists) .{ .file = cmd.file_man_stdout.?.file.? } else .inherit,
@@ -137,14 +132,5 @@ fn runInForeground(
 
     _ = try child.wait(io);
 
-    // std.debug.print("{any}\n", .{result.success()});
-
-    // defer allocator.free(result.stdout);
-    // defer allocator.free(result.stderr);
-    //
-    // try cmd.iowriter_out.?.write(result.stdout);
-    // try cmd.iowriter_err.?.write(result.stderr);
-
     return true;
-    // return Loop{ .control = .handled };
 }

@@ -22,37 +22,10 @@ const FileManager = struct {
     pub fn open(self: *FileManager, allocator: std.mem.Allocator) !void {
         const path = self.filepath orelse return;
 
-        // std.debug.print("{any}\n", .{self.mode});
-
         self.file = switch (self.mode) {
             .passthrough => null,
             .redirect => try createFile(self.io, path, true),
             .append => try createAppendFile(allocator, path),
-            // .redirect => redirect: {
-            //     const f = try createFile(self.io, path, true);
-            //
-            //     const f_out = try std.posix.openat(f.handle, "", .{
-            //         .ACCMODE = .WRONLY,
-            //         .CREAT = true,
-            //         .TRUNC = true,
-            //     }, 0o644);
-            //
-            //     break :redirect f_out;
-            // },
-            // .append => append: {
-            //     var f = try createFile(self.io, path, false);
-            //
-            //     // const f_out = try std.posix.openat(f.handle, "", .{
-            //     //     .ACCMODE = .WRONLY,
-            //     //     .CREAT = true,
-            //     //     .APPEND = true,
-            //     // }, 0o644);
-            //     var out = std.Io.File.Writer.init(f, self.io, &.{});
-            //     const stat = try f.stat(self.io);
-            //     try out.seekTo(stat.size);
-            //     try out.interface.print("piss off\n", .{});
-            //     break :append f;
-            // },
         };
     }
 
@@ -128,9 +101,7 @@ const FileManager = struct {
     }
 
     fn appendFile(io: std.Io, path: []const u8) !std.Io.File {
-        // std.debug.print("{s}\n", .{path});
         if (openFile(io, path)) |file| {
-            // std.debug.print("file opened\n", .{});
             return file;
         } else |err| switch (err) {
             std.Io.File.OpenError.FileNotFound => {
