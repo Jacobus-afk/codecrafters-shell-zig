@@ -124,6 +124,8 @@ pub const Jobs = struct {
         for (self.list.items) |*job| {
             if (job.status == .Done) continue;
 
+            // got this from, not sure if there's a better way to query background jobs
+            // https://github.com/nathanielketema/shellu/blob/5d8add630939f8a51c94286ccaf90bfca81a228e/src/builtins.zig#L307
             if (std.c.waitpid(job.process_id, null, std.c.W.NOHANG) > 0) job.status = .Done;
         }
     }

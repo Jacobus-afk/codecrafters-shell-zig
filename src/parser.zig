@@ -11,13 +11,58 @@ const Token = @import("lexer.zig").Token;
 
 const Mode = enum { passthrough, redirect, append };
 
-const Writer = struct {
+const FileManager = struct {
     io: std.Io,
+    file: ?std.Io.File = null,
+    // fd: ?std.posix.fd_t = null,
     iowriter: *std.Io.Writer,
     filepath: ?[]const u8 = null,
     mode: Mode = .passthrough,
 
-    pub fn write(self: *Writer, result: []const u8) !void {
+    pub fn open(self: *FileManager, allocator: std.mem.Allocator) !void {
+        const path = self.filepath orelse return;
+
+        // std.debug.print("{any}\n", .{self.mode});
+
+        self.file = switch (self.mode) {
+            .passthrough => null,
+            .redirect => try createFile(self.io, path, true),
+            .append => try createAppendFile(allocator, path),
+            // .redirect => redirect: {
+            //     const f = try createFile(self.io, path, true);
+            //
+            //     const f_out = try std.posix.openat(f.handle, "", .{
+            //         .ACCMODE = .WRONLY,
+            //         .CREAT = true,
+            //         .TRUNC = true,
+            //     }, 0o644);
+            //
+            //     break :redirect f_out;
+            // },
+            // .append => append: {
+            //     var f = try createFile(self.io, path, false);
+            //
+            //     // const f_out = try std.posix.openat(f.handle, "", .{
+            //     //     .ACCMODE = .WRONLY,
+            //     //     .CREAT = true,
+            //     //     .APPEND = true,
+            //     // }, 0o644);
+            //     var out = std.Io.File.Writer.init(f, self.io, &.{});
+            //     const stat = try f.stat(self.io);
+            //     try out.seekTo(stat.size);
+            //     try out.interface.print("piss off\n", .{});
+            //     break :append f;
+            // },
+        };
+    }
+
+    pub fn close(self: *FileManager) void {
+        if (self.file) |f| {
+            f.close(self.io);
+        }
+    }
+
+    pub fn write(self: *FileManager, result: []const u8) !void {
         if (self.mode == .passthrough) {
             try self.iowriter.print("{s}", .{result});
             return;
@@ -28,7 +73,7 @@ const Writer = struct {
         var file: std.Io.File = undefined;
 
         if (self.mode == .redirect) {
-            file = try createFile(self.io, path);
+            file = try createFile(self.io, path, true);
             defer file.close(self.io);
 
             try file.writePositionalAll(self.io, result, 0);
@@ -45,12 +90,29 @@ const Writer = struct {
         // TODO: return error? shouldnt get here
     }
 
-    fn createFile(io: std.Io, path: []const u8) !std.Io.File {
+    fn createAppendFile(allocator: std.mem.Allocator, path: []const u8) !std.Io.File {
+        const z_path = try allocator.dupeSentinel(u8, path, 0);
+        defer allocator.free(z_path);
+
+        const fd = std.c.open(
+            z_path,
+            .{ .ACCMODE = .WRONLY, .CREAT = true, .APPEND = true },
+            @as(c_uint, 0o666),
+        );
+        if (fd < 0) return error.OpenFailed;
+
+        return .{
+            .handle = fd,
+            .flags = .{ .nonblocking = false },
+        };
+    }
+
+    fn createFile(io: std.Io, path: []const u8, truncate: bool) !std.Io.File {
         var file: std.Io.File = undefined;
         if (path[0] == std.fs.path.delimiter) {
-            file = try std.Io.Dir.createFileAbsolute(io, path, .{});
+            file = try std.Io.Dir.createFileAbsolute(io, path, .{ .truncate = truncate });
         } else {
-            file = try std.Io.Dir.cwd().createFile(io, path, .{});
+            file = try std.Io.Dir.cwd().createFile(io, path, .{ .truncate = truncate });
         }
         return file;
     }
@@ -66,11 +128,15 @@ const Writer = struct {
     }
 
     fn appendFile(io: std.Io, path: []const u8) !std.Io.File {
+        // std.debug.print("{s}\n", .{path});
         if (openFile(io, path)) |file| {
+            // std.debug.print("file opened\n", .{});
             return file;
         } else |err| switch (err) {
             std.Io.File.OpenError.FileNotFound => {
-                return try createFile(io, path);
+                // std.debug.print("file created\n", .{});
+
+                return try createFile(io, path, true);
             },
             else => |leftover_err| return leftover_err,
         }
@@ -81,8 +147,10 @@ pub const Command = struct {
     io: std.Io,
     // TODO: these fieldnames could probably be better named
     // but to what?
-    iowriter_out: ?Writer = null,
-    iowriter_err: ?Writer = null,
+    // TODO: take out the optionals, and rather return an error
+    // instead of an empty or unknown command type
+    file_man_stdout: ?FileManager = null,
+    file_man_stderr: ?FileManager = null,
     arena: ?std.heap.ArenaAllocator = null,
     string: []const u8 = "",
     kind: CommandKind = .unknown,
@@ -102,8 +170,8 @@ pub const Command = struct {
         const arena = std.heap.ArenaAllocator.init(allocator);
         var cmd = Command{
             .io = io,
-            .iowriter_out = Writer{ .io = io, .iowriter = stdout },
-            .iowriter_err = Writer{ .io = io, .iowriter = stderr },
+            .file_man_stdout = FileManager{ .io = io, .iowriter = stdout },
+            .file_man_stderr = FileManager{ .io = io, .iowriter = stderr },
             .arena = arena,
             .string = string,
         };
@@ -249,10 +317,10 @@ pub const Parser = struct {
                     };
 
                     switch (str_enum) {
-                        .@">", .@"1>" => cmd.iowriter_out.?.mode = .redirect,
-                        .@"2>" => cmd.iowriter_err.?.mode = .redirect,
-                        .@">>", .@"1>>" => cmd.iowriter_out.?.mode = .append,
-                        .@"2>>" => cmd.iowriter_err.?.mode = .append,
+                        .@">", .@"1>" => cmd.file_man_stdout.?.mode = .redirect,
+                        .@"2>" => cmd.file_man_stderr.?.mode = .redirect,
+                        .@">>", .@"1>>" => cmd.file_man_stdout.?.mode = .append,
+                        .@"2>>" => cmd.file_man_stderr.?.mode = .append,
                     }
                 },
 
@@ -293,8 +361,8 @@ pub const Parser = struct {
     fn handleArgument(self: *Parser, allocator: std.mem.Allocator, token: Token, prev_token: TokenKind) !bool {
         if (self.commands.lastPtr()) |cmd| {
             if (prev_token == .redirection) {
-                if (cmd.iowriter_out.?.mode != .passthrough) cmd.iowriter_out.?.filepath = token.string;
-                if (cmd.iowriter_err.?.mode != .passthrough) cmd.iowriter_err.?.filepath = token.string;
+                if (cmd.file_man_stdout.?.mode != .passthrough) cmd.file_man_stdout.?.filepath = token.string;
+                if (cmd.file_man_stderr.?.mode != .passthrough) cmd.file_man_stderr.?.filepath = token.string;
             } else {
                 try cmd.arguments.append(allocator, token.string);
             }
