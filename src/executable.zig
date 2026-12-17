@@ -24,7 +24,7 @@ pub const CommandList = struct {
             try put(arena_allocator, &cmd_list.exe_names, cmd.name());
         }
 
-        var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
+        var iter_path = std.mem.tokenizeScalar(u8, path, std.fs.path.delimiter);
         while (iter_path.next()) |dir_path| {
             const dir = std.Io.Dir.openDirAbsolute(
                 io,
@@ -129,7 +129,7 @@ pub fn find(
     path: []const u8,
     target: []const u8,
 ) !?[]const u8 {
-    var iter_path = std.mem.splitScalar(u8, path, std.fs.path.delimiter);
+    var iter_path = std.mem.tokenizeScalar(u8, path, std.fs.path.delimiter);
     while (iter_path.next()) |dir_path| {
         const dir = if (std.mem.startsWith(u8, dir_path, "/"))
             std.Io.Dir.openDirAbsolute(io, dir_path, .{}) catch continue
