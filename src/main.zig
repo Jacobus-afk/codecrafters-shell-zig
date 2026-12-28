@@ -7,10 +7,10 @@ const Completions = @import("completion.zig").Completions;
 const Jobs = @import("job.zig").Jobs;
 const Lexer = @import("lexer.zig").Lexer;
 const Command = @import("parser.zig").Command;
+const ExecError = @import("parser.zig").ExecError;
 const Parser = @import("parser.zig").Parser;
 const Loop = @import("system.zig").Loop;
 const System = @import("system.zig").System;
-
 
 pub fn main(init: std.process.Init) !void {
     var stdin_buffer: [4096]u8 = undefined;
@@ -50,14 +50,19 @@ pub fn main(init: std.process.Init) !void {
         defer lexer.deinit();
 
         // TODO: parseher, i barely know her
-        var parser = try Parser.init(
+        var parser = Parser.init(
             ctx.io,
             ctx.stdout,
             ctx.stderr,
             ctx.allocator,
             ctx.env_map,
             lexer.tokens,
-        );
+        ) catch |err| {
+            switch (err) {
+                ExecError.CommandNotFound, ExecError.ZeroTokens => continue,
+                else => return err,
+            }
+        };
         defer parser.deinit();
         // std.debug.print("{any}\n", .{lexer.tokens.items});
         // std.debug.print("background task {}\n", .{parser.commands.items[0].background});

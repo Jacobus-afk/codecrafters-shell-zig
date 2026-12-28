@@ -11,6 +11,12 @@ const Token = @import("lexer.zig").Token;
 
 const Mode = enum { passthrough, redirect, append };
 
+pub const ExecError = error {
+    OutOfMemory,
+    CommandNotFound,
+    ZeroTokens,
+};
+
 const FileManager = struct {
     io: std.Io,
     file: ?std.Io.File = null,
@@ -120,8 +126,8 @@ pub const Command = struct {
     // but to what?
     // TODO: take out the optionals, and rather return an error
     // instead of an empty or unknown command type
-    file_man_stdout: ?FileManager = null,
-    file_man_stderr: ?FileManager = null,
+    file_man_stdout: FileManager,
+    file_man_stderr: FileManager,
     arena: ?std.heap.ArenaAllocator = null,
     string: []const u8 = "",
     kind: CommandKind = .unknown,
@@ -223,7 +229,7 @@ pub const Parser = struct {
         allocator: std.mem.Allocator,
         env_map: *std.process.Environ.Map,
         tokens: std.ArrayList(Token),
-    ) !Parser {
+    ) ExecError!Parser {
         const arena = std.heap.ArenaAllocator.init(allocator);
 
         var parser = Parser{
@@ -245,14 +251,14 @@ pub const Parser = struct {
         self.arena.deinit();
     }
 
-    fn buildCommands(self: *Parser, tokens: std.ArrayList(Token)) !void {
+    fn buildCommands(self: *Parser, tokens: std.ArrayList(Token)) ExecError!void {
         const path = self.env_map.get("PATH") orelse "";
         const arena_allocator = self.arena.allocator();
 
         if (tokens.items.len == 0) {
-            const cmd = Command{ .io = self.io, .kind = .empty };
-            try self.commands.append(arena_allocator, cmd);
-            return;
+            // const cmd = Command{ .io = self.io, .kind = .empty };
+            // try self.commands.append(arena_allocator, cmd);
+            return error.ZeroTokens;
         }
         var prev_token = TokenKind.argument;
 
@@ -275,9 +281,9 @@ pub const Parser = struct {
 
                 .redirection => {
                     const cmd = self.commands.lastPtr() orelse {
-                        const cmd = Command{ .io = self.io, .kind = .unknown };
-                        try self.commands.append(arena_allocator, cmd);
-                        return;
+                        // const cmd = Command{ .io = self.io, .kind = .unknown };
+                        // try self.commands.append(arena_allocator, cmd);
+                        return error.CommandNotFound;
                     };
 
                     const redirections = enum { @">", @"1>", @"2>", @">>", @"1>>", @"2>>" };
@@ -288,18 +294,18 @@ pub const Parser = struct {
                     };
 
                     switch (str_enum) {
-                        .@">", .@"1>" => cmd.file_man_stdout.?.mode = .redirect,
-                        .@"2>" => cmd.file_man_stderr.?.mode = .redirect,
-                        .@">>", .@"1>>" => cmd.file_man_stdout.?.mode = .append,
-                        .@"2>>" => cmd.file_man_stderr.?.mode = .append,
+                        .@">", .@"1>" => cmd.file_man_stdout.mode = .redirect,
+                        .@"2>" => cmd.file_man_stderr.mode = .redirect,
+                        .@">>", .@"1>>" => cmd.file_man_stdout.mode = .append,
+                        .@"2>>" => cmd.file_man_stderr.mode = .append,
                     }
                 },
 
                 .background => {
                     const cmd = self.commands.lastPtr() orelse {
-                        const cmd = Command{ .io = self.io, .kind = .unknown };
-                        try self.commands.append(arena_allocator, cmd);
-                        return;
+                        // const cmd = Command{ .io = self.io, .kind = .unknown };
+                        // try self.commands.append(arena_allocator, cmd);
+                        return error.CommandNotFound;
                     };
 
                     // can add logic here if i have to handle redirects, pipes..
@@ -329,11 +335,11 @@ pub const Parser = struct {
         }
     }
 
-    fn handleArgument(self: *Parser, allocator: std.mem.Allocator, token: Token, prev_token: TokenKind) !bool {
+    fn handleArgument(self: *Parser, allocator: std.mem.Allocator, token: Token, prev_token: TokenKind) ExecError!bool {
         if (self.commands.lastPtr()) |cmd| {
             if (prev_token == .redirection) {
-                if (cmd.file_man_stdout.?.mode != .passthrough) cmd.file_man_stdout.?.filepath = token.string;
-                if (cmd.file_man_stderr.?.mode != .passthrough) cmd.file_man_stderr.?.filepath = token.string;
+                if (cmd.file_man_stdout.mode != .passthrough) cmd.file_man_stdout.filepath = token.string;
+                if (cmd.file_man_stderr.mode != .passthrough) cmd.file_man_stderr.filepath = token.string;
             } else {
                 try cmd.arguments.append(allocator, token.string);
             }
@@ -341,8 +347,8 @@ pub const Parser = struct {
         }
 
         // shouldnt get here without atleast an existing Command object
-        const cmd = Command{ .io = self.io, .kind = .unknown };
-        try self.commands.append(allocator, cmd);
-        return false;
+        // const cmd = Command{ .io = self.io, .kind = .unknown };
+        // try self.commands.append(allocator, cmd);
+        return error.CommandNotFound;
     }
 };

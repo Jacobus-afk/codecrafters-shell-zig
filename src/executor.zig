@@ -20,11 +20,15 @@ pub fn run(
     // TODO: handle multiple commands in the loop.. returns wont work
     var result: bool = false;
     for (parser.commands.items) |*cmd| {
-        if (cmd.file_man_stdout) |*fm_o| try fm_o.open(allocator);
-        if (cmd.file_man_stderr) |*fm_e| try fm_e.open(allocator);
+        try cmd.file_man_stdout.open(allocator);
+        try cmd.file_man_stderr.open(allocator);
+        // if (cmd.file_man_stdout) |*fm_o| try fm_o.open(allocator);
+        // if (cmd.file_man_stderr) |*fm_e| try fm_e.open(allocator);
         defer {
-            if (cmd.file_man_stdout) |*fm_o| fm_o.close();
-            if (cmd.file_man_stderr) |*fm_e| fm_e.close();
+            cmd.file_man_stdout.close();
+            cmd.file_man_stderr.close();
+            // if (cmd.file_man_stdout) |*fm_o| fm_o.close();
+            // if (cmd.file_man_stderr) |*fm_e| fm_e.close();
         }
 
         switch (cmd.kind) {
@@ -105,7 +109,7 @@ fn runInBackground(
 
     const status = try allocator.print("[{d}] {d}\n", .{ job_nr, child.id.? });
 
-    try cmd.file_man_stdout.?.write(status);
+    try cmd.file_man_stdout.write(status);
 
     return true;
 }
@@ -115,19 +119,19 @@ fn runInForeground(
     cmd: *Command,
     args_list: std.ArrayList([]const u8),
 ) !bool {
-    const stdout_file_exists = if (cmd.file_man_stdout) |fm_o|
-        fm_o.file != null
-    else
-        false;
-    const stderr_file_exists = if (cmd.file_man_stderr) |fm_e|
-        fm_e.file != null
-    else
-        false;
+    // const stdout_file_exists = if (cmd.file_man_stdout) |fm_o|
+    //     fm_o.file != null
+    // else
+    //     false;
+    // const stderr_file_exists = if (cmd.file_man_stderr) |fm_e|
+    //     fm_e.file != null
+    // else
+    //     false;
 
     var child = try std.process.spawn(io, .{
         .argv = args_list.items,
-        .stdout = if (stdout_file_exists) .{ .file = cmd.file_man_stdout.?.file.? } else .inherit,
-        .stderr = if (stderr_file_exists) .{ .file = cmd.file_man_stderr.?.file.? } else .inherit,
+        .stdout = if (cmd.file_man_stdout.file) |f| .{ .file = f } else .inherit,
+        .stderr = if (cmd.file_man_stderr.file) |f| .{ .file = f } else .inherit,
     });
 
     _ = try child.wait(io);

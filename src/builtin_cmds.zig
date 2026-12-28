@@ -124,8 +124,8 @@ pub fn echo(
     //
     // try cmd.stdout.print("\n", .{});
 
-    try cmd.file_man_stdout.?.write(cmd.args_string);
-    try cmd.file_man_stderr.?.write("");
+    try cmd.file_man_stdout.write(cmd.args_string);
+    try cmd.file_man_stderr.write("");
 
     return .{ .control = .handled };
 }
