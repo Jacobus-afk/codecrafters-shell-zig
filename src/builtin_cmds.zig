@@ -108,7 +108,10 @@ pub fn pwd(
 
 pub fn echo(
     cmd: *Command,
+    stdout: std.Io.File,
+    is_last: bool,
 ) !Loop {
+    // _ = stdout;
     // if (cmd.arguments.items.len < 1) {
     //     return .{ .control = .handled };
     // }
@@ -122,31 +125,38 @@ pub fn echo(
     //
     // try cmd.stdout.print("\n", .{});
 
-    try cmd.file_man_stdout.write(cmd.args_string);
+    if (is_last)
+        try cmd.file_man_stdout.write(cmd.args_string)
+    else
+        try stdout.writeStreamingAll(cmd.io, cmd.args_string);
+
     try cmd.file_man_stderr.write("");
 
     return .{ .control = .handled };
 }
 
 pub fn @"type"(
-    lexer: *Lexer,
+    // lexer: *Lexer,
+    ctx: *System,
+    cmd: *Command,
 ) !Loop {
-    const ctx = lexer.ctx;
+    // const ctx = lexer.ctx;
     var arena = std.heap.ArenaAllocator.init(ctx.allocator);
     defer arena.deinit();
     const arena_allocator = arena.allocator();
 
     const path = ctx.env_map.get("PATH") orelse "";
 
-    if (lexer.tokens.items.len == 0) return Loop{ .control = .handled };
+    // if (lexer.tokens.items.len == 0) return Loop{ .control = .handled };
 
-    const args = lexer.tokens.items[1..];
+    // const args = lexer.tokens.items[1..];
 
-    for (args) |argument| {
-        const arg = argument.string;
-        const cmd = std.meta.stringToEnum(sys.BuiltinKind, arg);
+    // for (args) |argument| {
+    for (cmd.arguments.items) |arg| {
+        // const arg = argument.string;
+        const cmd_string = std.meta.stringToEnum(sys.BuiltinKind, arg);
 
-        if (cmd != null) {
+        if (cmd_string != null) {
             try ctx.stdout.print("{s} is a shell builtin\n", .{arg});
         } else {
             if (try exe.find(ctx.io, arena_allocator, path, arg)) |cmd_path| {

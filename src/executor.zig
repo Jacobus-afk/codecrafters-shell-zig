@@ -19,14 +19,16 @@ pub fn run(
 ) !Loop {
     var children = std.ArrayList(std.process.Child).empty;
     defer children.deinit(allocator);
+    var read_files = std.ArrayList(std.Io.File).empty;
+    defer read_files.deinit(allocator);
     var child: ?std.process.Child = null;
     var prev_read_file: ?std.Io.File = null;
-    const len = parser.commands.items.len;
+    const cmds_len = parser.commands.items.len;
 
     for (parser.commands.items, 0..) |*cmd, idx| {
-        const is_last = (idx == len - 1);
+        const is_last = (idx == cmds_len - 1);
 
-        if (len == 1) {
+        if (cmds_len == 1) {
             try cmd.file_man_stdout.open(allocator);
             try cmd.file_man_stderr.open(allocator);
         }
@@ -45,25 +47,66 @@ pub fn run(
             .empty => return .{ .control = .handled },
 
             .builtin => {
+                // var loop: Loop = undefined;
+
+                var fds: [2]std.posix.fd_t = undefined;
+
+                if (std.c.pipe2(&fds, .{ .CLOEXEC = true }) != 0) {
+                    return error.PipeFailed;
+                }
+
+                const read_file: std.Io.File = .{
+                    .handle = fds[0],
+                    .flags = .{ .nonblocking = false },
+                };
+                // defer read_file.close(io);
+
+                const write_file: std.Io.File = .{
+                    .handle = fds[1],
+                    .flags = .{ .nonblocking = false },
+                };
+
+                defer write_file.close(io);
+
+                // TODO: refactor to use a comptime StaticStringMap
                 switch (cmd.builtin_kind) {
                     .exit => return .{ .control = .exit },
-                    .echo => return builtins.echo(cmd),
-                    .type => return builtins.type(lexer),
+                    .echo => _ = try builtins.echo(cmd, write_file, is_last),
+                    .type => return builtins.type(lexer.ctx, cmd),
                     .pwd => return builtins.pwd(lexer.ctx),
                     .cd => return builtins.cd(lexer),
                     .complete => return builtins.complete(lexer.ctx, completions, cmd),
                     .jobs => return builtins.jobs_cmd(lexer.ctx, jobs),
                     else => return .{ .control = .unknown },
                 }
+
+                // child = .{
+                //     .id = null,
+                //     .stdin = null,
+                //     .stdout = write_file,
+                //     .stderr = null,
+                //     .thread_handle = {},
+                //     .request_resource_usage_statistics = false,
+                // };
+                // return loop;
+                if (is_last) {
+                    read_file.close(io);
+                    return .{ .control = .handled };
+                }
+                try read_files.append(allocator, read_file);
             },
 
             .executable => {
-                const kids_len = children.items.len;
-                if (kids_len > 0) {
-                    // transfer ownership of stdout to prev_read_file
-                    prev_read_file = children.items[kids_len - 1].stdout;
-                    children.items[kids_len - 1].stdout = null;
+                // const kids_len = children.items.len;
+                // if (kids_len > 0) {
+                //     // transfer ownership of child stdout to prev_read_file
+                //     prev_read_file = children.items[kids_len - 1].stdout;
+                //     children.items[kids_len - 1].stdout = null;
+                // }
+                if (read_files.pop()) |rf| {
+                    prev_read_file = rf;
                 }
+                // std.debug.print("prev_read_file: {any}\n", .{prev_read_file});
                 child = try runExecutable(
                     io,
                     prev_read_file,
@@ -83,9 +126,13 @@ pub fn run(
             else => return .{ .control = .unknown },
         }
 
-
-        if (child) |c| {
-            try children.append(allocator, c);
+        if (child) |*c| {
+            if (c.stdout) |stdout|
+                try read_files.append(allocator, stdout);
+            c.*.stdout = null;
+            try children.append(allocator, c.*);
+            // c.stdin = null;
+            // c.stderr = null;
         }
     }
 
