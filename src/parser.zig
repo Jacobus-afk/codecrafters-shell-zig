@@ -250,21 +250,7 @@ pub const Parser = struct {
         self.arena.deinit();
     }
 
-    fn addCommand(self: *Parser, allocator: std.mem.Allocator, token_string: []const u8) !void {
-        const path = self.env_map.get("PATH") orelse "";
-        const cmd = try Command.init(
-            self.io,
-            self.stdout,
-            self.stderr,
-            allocator,
-            path,
-            token_string,
-        );
-        try self.commands.append(allocator, cmd);
-    }
-
     fn buildCommands(self: *Parser, tokens: std.ArrayList(Token)) ExecError!void {
-        // const path = self.env_map.get("PATH") orelse "";
         const arena_allocator = self.arena.allocator();
 
         if (tokens.items.len == 0) {
@@ -278,15 +264,6 @@ pub const Parser = struct {
 
             switch (token.kind) {
                 .command => {
-                    // const cmd = try Command.init(
-                    //     self.io,
-                    //     self.stdout,
-                    //     self.stderr,
-                    //     arena_allocator,
-                    //     path,
-                    //     token.string,
-                    // );
-                    // try self.commands.append(arena_allocator, cmd);
                     try self.addCommand(arena_allocator, token.string);
                 },
 
@@ -342,6 +319,19 @@ pub const Parser = struct {
         for (self.commands.items) |*cmd| {
             try cmd.buildArgsString();
         }
+    }
+
+    fn addCommand(self: *Parser, allocator: std.mem.Allocator, token_string: []const u8) !void {
+        const path = self.env_map.get("PATH") orelse "";
+        const cmd = try Command.init(
+            self.io,
+            self.stdout,
+            self.stderr,
+            allocator,
+            path,
+            token_string,
+        );
+        try self.commands.append(allocator, cmd);
     }
 
     fn handleArgument(self: *Parser, allocator: std.mem.Allocator, token: Token, prev_token: TokenKind) ExecError!bool {

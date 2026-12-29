@@ -34,10 +34,16 @@ pub fn run(
         defer {
             cmd.file_man_stdout.close();
             cmd.file_man_stderr.close();
+
+            if (prev_read_file) |prf| {
+                prf.close(io);
+            }
+            prev_read_file = null;
         }
 
         switch (cmd.kind) {
             .empty => return .{ .control = .handled },
+
             .builtin => {
                 switch (cmd.builtin_kind) {
                     .exit => return .{ .control = .exit },
@@ -50,7 +56,14 @@ pub fn run(
                     else => return .{ .control = .unknown },
                 }
             },
+
             .executable => {
+                const kids_len = children.items.len;
+                if (kids_len > 0) {
+                    // transfer ownership of stdout to prev_read_file
+                    prev_read_file = children.items[kids_len - 1].stdout;
+                    children.items[kids_len - 1].stdout = null;
+                }
                 child = try runExecutable(
                     io,
                     prev_read_file,
@@ -60,38 +73,20 @@ pub fn run(
                     is_last,
                 );
 
-                if (prev_read_file) |prf| {
-                    prf.close(io);
-                }
-
-                if (child) |*c| {
-                    if (c.stdout) |stdout| {
-                        prev_read_file = stdout;
-                        // have to transfer ownership of child's stdout file to prev_read_file
-                        c.stdout = null;
-                    } else {
-                        prev_read_file = null;
-                    }
-
-                    children.append(allocator, c.*) catch |err| {
-                        if (prev_read_file) |prf| {
-                            prf.close(io);
-                        }
-                        prev_read_file = null;
-
-                        return err;
-                    };
-                } else {
+                if (child == null) {
                     return .{ .control = .handled };
                 }
             },
+
             .notfound => return .{ .control = .notfound },
+
             else => return .{ .control = .unknown },
         }
-    }
 
-    if (prev_read_file) |prf| {
-        prf.close(io);
+
+        if (child) |c| {
+            try children.append(allocator, c);
+        }
     }
 
     if (children.items.len > 0) {
@@ -159,6 +154,7 @@ fn runInBackground(
 ) !?std.process.Child {
     const child = try std.process.spawn(io, .{
         .argv = args_list.items,
+        // .stdin = .ignore,
     });
 
     const job_nr = try jobs.add(child.id.?, args_list.items);
@@ -190,7 +186,6 @@ fn runInForeground(
             .{ .file = prf }
         else
             .inherit;
-
 
     const child = try std.process.spawn(io, .{
         .argv = args_list.items,

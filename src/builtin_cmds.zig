@@ -11,8 +11,6 @@ const Completions = @import("completion.zig").Completions;
 const Lexer = @import("lexer.zig").Lexer;
 const Command = @import("parser.zig").Command;
 
-
-
 pub fn jobs_cmd(ctx: *System, jobs: *Jobs) !Loop {
     try jobs.updateBackgroundJobs(ctx.stdout, null);
 
