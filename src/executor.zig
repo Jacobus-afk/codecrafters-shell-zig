@@ -17,47 +17,88 @@ pub fn run(
     completions: *Completions,
     jobs: *Jobs,
 ) !Loop {
-    // TODO: handle multiple commands in the loop.. returns wont work
-    var result: bool = false;
-    for (parser.commands.items) |*cmd| {
-        try cmd.file_man_stdout.open(allocator);
-        try cmd.file_man_stderr.open(allocator);
-        // if (cmd.file_man_stdout) |*fm_o| try fm_o.open(allocator);
-        // if (cmd.file_man_stderr) |*fm_e| try fm_e.open(allocator);
+    var children = std.ArrayList(std.process.Child).empty;
+    defer children.deinit(allocator);
+    var child: ?std.process.Child = null;
+    var prev_read_file: ?std.Io.File = null;
+    const len = parser.commands.items.len;
+
+    for (parser.commands.items, 0..) |*cmd, idx| {
+        const is_last = (idx == len - 1);
+
+        if (len == 1) {
+            try cmd.file_man_stdout.open(allocator);
+            try cmd.file_man_stderr.open(allocator);
+        }
+
         defer {
             cmd.file_man_stdout.close();
             cmd.file_man_stderr.close();
-            // if (cmd.file_man_stdout) |*fm_o| fm_o.close();
-            // if (cmd.file_man_stderr) |*fm_e| fm_e.close();
         }
 
         switch (cmd.kind) {
-            .empty => return Loop{ .control = .handled },
+            .empty => return .{ .control = .handled },
             .builtin => {
                 switch (cmd.builtin_kind) {
-                    .exit => return Loop{ .control = .exit },
+                    .exit => return .{ .control = .exit },
                     .echo => return builtins.echo(cmd),
                     .type => return builtins.type(lexer),
                     .pwd => return builtins.pwd(lexer.ctx),
                     .cd => return builtins.cd(lexer),
                     .complete => return builtins.complete(lexer.ctx, completions, cmd),
                     .jobs => return builtins.jobs_cmd(lexer.ctx, jobs),
-                    else => return Loop{ .control = .unknown },
+                    else => return .{ .control = .unknown },
                 }
             },
-            .executable => result = try runExecutable(
-                io,
-                allocator,
-                cmd,
-                jobs,
-            ),
-            .notfound => return Loop{ .control = .notfound },
-            else => return Loop{ .control = .unknown },
+            .executable => {
+                child = try runExecutable(
+                    io,
+                    prev_read_file,
+                    allocator,
+                    cmd,
+                    jobs,
+                    is_last,
+                );
+
+                if (prev_read_file) |prf| {
+                    prf.close(io);
+                }
+
+                if (child) |*c| {
+                    if (c.stdout) |stdout| {
+                        prev_read_file = stdout;
+                        // have to transfer ownership of child's stdout file to prev_read_file
+                        c.stdout = null;
+                    } else {
+                        prev_read_file = null;
+                    }
+
+                    children.append(allocator, c.*) catch |err| {
+                        if (prev_read_file) |prf| {
+                            prf.close(io);
+                        }
+                        prev_read_file = null;
+
+                        return err;
+                    };
+                } else {
+                    return .{ .control = .handled };
+                }
+            },
+            .notfound => return .{ .control = .notfound },
+            else => return .{ .control = .unknown },
         }
     }
 
-    if (result) {
-        return Loop{ .control = .handled };
+    if (prev_read_file) |prf| {
+        prf.close(io);
+    }
+
+    if (children.items.len > 0) {
+        for (children.items) |*c| {
+            _ = try c.wait(io);
+        }
+        return .{ .control = .handled };
     }
 
     return Loop{ .control = .unknown };
@@ -65,10 +106,12 @@ pub fn run(
 
 pub fn runExecutable(
     io: std.Io,
+    prev_read_file: ?std.Io.File,
     allocator: std.mem.Allocator,
     cmd: *Command,
     jobs: *Jobs,
-) !bool {
+    is_last: bool,
+) !?std.process.Child {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const arena_allocator = arena.allocator();
@@ -78,6 +121,7 @@ pub fn runExecutable(
 
     for (cmd.arguments.items) |argument| {
         try args_list.append(arena_allocator, argument);
+        // std.debug.print("{s}\n", .{argument});
     }
 
     // to do this without ArrayList
@@ -89,9 +133,21 @@ pub fn runExecutable(
     // argv[0] = command;
     // @memcpy(argv[1..], args);
 
-    if (cmd.background) return try runInBackground(io, arena_allocator, cmd, jobs, args_list);
+    if (cmd.background) return try runInBackground(
+        io,
+        arena_allocator,
+        cmd,
+        jobs,
+        args_list,
+    );
 
-    return try runInForeground(io, cmd, args_list);
+    return try runInForeground(
+        io,
+        prev_read_file,
+        cmd,
+        args_list,
+        is_last,
+    );
 }
 
 fn runInBackground(
@@ -100,7 +156,7 @@ fn runInBackground(
     cmd: *Command,
     jobs: *Jobs,
     args_list: std.ArrayList([]const u8),
-) !bool {
+) !?std.process.Child {
     const child = try std.process.spawn(io, .{
         .argv = args_list.items,
     });
@@ -111,30 +167,37 @@ fn runInBackground(
 
     try cmd.file_man_stdout.write(status);
 
-    return true;
+    return null;
 }
 
 fn runInForeground(
     io: std.Io,
+    prev_read_file: ?std.Io.File,
     cmd: *Command,
     args_list: std.ArrayList([]const u8),
-) !bool {
-    // const stdout_file_exists = if (cmd.file_man_stdout) |fm_o|
-    //     fm_o.file != null
-    // else
-    //     false;
-    // const stderr_file_exists = if (cmd.file_man_stderr) |fm_e|
-    //     fm_e.file != null
-    // else
-    //     false;
+    is_last: bool,
+) !std.process.Child {
+    const stdout: std.process.SpawnOptions.StdIo =
+        if (cmd.file_man_stdout.file) |f|
+            .{ .file = f }
+        else if (is_last)
+            .inherit
+        else
+            .pipe;
 
-    var child = try std.process.spawn(io, .{
+    const stdin: std.process.SpawnOptions.StdIo =
+        if (prev_read_file) |prf|
+            .{ .file = prf }
+        else
+            .inherit;
+
+
+    const child = try std.process.spawn(io, .{
         .argv = args_list.items,
-        .stdout = if (cmd.file_man_stdout.file) |f| .{ .file = f } else .inherit,
+        .stdin = stdin,
+        .stdout = stdout,
         .stderr = if (cmd.file_man_stderr.file) |f| .{ .file = f } else .inherit,
     });
 
-    _ = try child.wait(io);
-
-    return true;
+    return child;
 }

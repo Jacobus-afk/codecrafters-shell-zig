@@ -11,7 +11,7 @@ const Token = @import("lexer.zig").Token;
 
 const Mode = enum { passthrough, redirect, append };
 
-pub const ExecError = error {
+pub const ExecError = error{
     OutOfMemory,
     CommandNotFound,
     ZeroTokens,
@@ -124,8 +124,6 @@ pub const Command = struct {
     io: std.Io,
     // TODO: these fieldnames could probably be better named
     // but to what?
-    // TODO: take out the optionals, and rather return an error
-    // instead of an empty or unknown command type
     file_man_stdout: FileManager,
     file_man_stderr: FileManager,
     arena: ?std.heap.ArenaAllocator = null,
@@ -220,6 +218,7 @@ pub const Parser = struct {
     stderr: *std.Io.Writer,
     arena: std.heap.ArenaAllocator,
     env_map: *std.process.Environ.Map,
+    // TODO: change to slice
     commands: std.ArrayList(Command) = .empty,
 
     pub fn init(
@@ -251,13 +250,24 @@ pub const Parser = struct {
         self.arena.deinit();
     }
 
-    fn buildCommands(self: *Parser, tokens: std.ArrayList(Token)) ExecError!void {
+    fn addCommand(self: *Parser, allocator: std.mem.Allocator, token_string: []const u8) !void {
         const path = self.env_map.get("PATH") orelse "";
+        const cmd = try Command.init(
+            self.io,
+            self.stdout,
+            self.stderr,
+            allocator,
+            path,
+            token_string,
+        );
+        try self.commands.append(allocator, cmd);
+    }
+
+    fn buildCommands(self: *Parser, tokens: std.ArrayList(Token)) ExecError!void {
+        // const path = self.env_map.get("PATH") orelse "";
         const arena_allocator = self.arena.allocator();
 
         if (tokens.items.len == 0) {
-            // const cmd = Command{ .io = self.io, .kind = .empty };
-            // try self.commands.append(arena_allocator, cmd);
             return error.ZeroTokens;
         }
         var prev_token = TokenKind.argument;
@@ -268,21 +278,20 @@ pub const Parser = struct {
 
             switch (token.kind) {
                 .command => {
-                    const cmd = try Command.init(
-                        self.io,
-                        self.stdout,
-                        self.stderr,
-                        arena_allocator,
-                        path,
-                        token.string,
-                    );
-                    try self.commands.append(arena_allocator, cmd);
+                    // const cmd = try Command.init(
+                    //     self.io,
+                    //     self.stdout,
+                    //     self.stderr,
+                    //     arena_allocator,
+                    //     path,
+                    //     token.string,
+                    // );
+                    // try self.commands.append(arena_allocator, cmd);
+                    try self.addCommand(arena_allocator, token.string);
                 },
 
                 .redirection => {
                     const cmd = self.commands.lastPtr() orelse {
-                        // const cmd = Command{ .io = self.io, .kind = .unknown };
-                        // try self.commands.append(arena_allocator, cmd);
                         return error.CommandNotFound;
                     };
 
@@ -303,8 +312,6 @@ pub const Parser = struct {
 
                 .background => {
                     const cmd = self.commands.lastPtr() orelse {
-                        // const cmd = Command{ .io = self.io, .kind = .unknown };
-                        // try self.commands.append(arena_allocator, cmd);
                         return error.CommandNotFound;
                     };
 
@@ -326,6 +333,8 @@ pub const Parser = struct {
                         prev_token,
                     )) return;
                 },
+
+                .pipe => {},
             }
             prev_token = token.kind;
         }
@@ -340,6 +349,8 @@ pub const Parser = struct {
             if (prev_token == .redirection) {
                 if (cmd.file_man_stdout.mode != .passthrough) cmd.file_man_stdout.filepath = token.string;
                 if (cmd.file_man_stderr.mode != .passthrough) cmd.file_man_stderr.filepath = token.string;
+            } else if (prev_token == .pipe) {
+                try self.addCommand(allocator, token.string);
             } else {
                 try cmd.arguments.append(allocator, token.string);
             }
@@ -347,8 +358,6 @@ pub const Parser = struct {
         }
 
         // shouldnt get here without atleast an existing Command object
-        // const cmd = Command{ .io = self.io, .kind = .unknown };
-        // try self.commands.append(allocator, cmd);
         return error.CommandNotFound;
     }
 };

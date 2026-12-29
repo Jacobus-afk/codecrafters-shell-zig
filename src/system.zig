@@ -22,6 +22,7 @@ pub const TokenKind = enum {
     argument,
     redirection,
     background,
+    pipe,
 };
 
 // TODO: do i need notfound, empty and unknown?

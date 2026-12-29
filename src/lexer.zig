@@ -15,6 +15,7 @@ const ArgState = enum {
     escaped,
     redirected,
     background,
+    piped,
 };
 
 pub const Token = struct {
@@ -82,6 +83,7 @@ pub const Lexer = struct {
                 if (self.tokens.items.len == 0) arg.kind = .command;
 
                 if (prev_arg_state == .redirected) arg.kind = .redirection;
+                if (prev_arg_state == .piped) arg.kind = .pipe;
 
                 try self.tokens.append(arena_allocator, arg);
             } else {
@@ -97,6 +99,7 @@ pub const Lexer = struct {
             if (self.tokens.items.len == 0) arg.kind = .command;
 
             if (prev_arg_state == .redirected) arg.kind = .redirection;
+            if (prev_arg_state == .piped) arg.kind = .pipe;
             if (arg_state == .background) arg.kind = .background;
 
             try self.tokens.append(arena_allocator, arg);
@@ -186,6 +189,13 @@ pub const Lexer = struct {
                 switch (arg_state.*) {
                     .single_quoted, .double_quoted, .escaped => return .{ .skip_character = false },
                     else => arg_state.* = .background,
+                }
+            },
+
+            '|' => {
+                switch (arg_state.*) {
+                    .single_quoted, .double_quoted, .escaped => return .{ .skip_character = false },
+                    else => arg_state.* = .piped,
                 }
             },
 
