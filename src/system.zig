@@ -10,6 +10,7 @@ pub const BuiltinKind = enum {
     cd,
     complete,
     jobs,
+    history,
     unknown,
 
     pub fn name(self: BuiltinKind) [:0]const u8 {
