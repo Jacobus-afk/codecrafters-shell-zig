@@ -65,8 +65,8 @@ pub const Completions = struct {
         _ = lnoise.linenoiseHistoryAdd(line);
     }
 
-    pub fn getHistory(self: *Completions) ![][]u8 {
-        const arena_allocator = self.arena.allocator();
+    pub fn getHistory(self: *Completions, allocator: std.mem.Allocator) ![][]u8 {
+        _ = self;
         var history_list = std.ArrayList([]u8).empty;
         var c_history: [*c][*c]u8 = undefined;
         const len = lnoise.getHistory(&c_history);
@@ -75,10 +75,10 @@ pub const Completions = struct {
         for (history) |entry| {
             // entry should be 0-terminated
             const line: []u8 = std.mem.span(entry);
-            try history_list.append(arena_allocator, line);
+            try history_list.append(allocator, line);
         }
 
-        return try history_list.toOwnedSlice(arena_allocator);
+        return try history_list.toOwnedSlice(allocator);
     }
 
     fn handleCompletableArguments(

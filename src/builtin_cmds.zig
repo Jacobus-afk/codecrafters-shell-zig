@@ -16,9 +16,19 @@ pub fn historyCmd(
     cmd: *Command,
     completions: *Completions,
 ) !Loop {
-    const history = try completions.getHistory();
-    for (history, 0..) |entry, idx| {
-        const result = try std.fmt.allocPrint(ctx.allocator, "\t{d} {s}\n", .{idx, entry});
+    var arena = std.heap.ArenaAllocator.init(ctx.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var history = try completions.getHistory(allocator);
+    var n: usize = 0;
+
+    if (cmd.arguments.items.len > 0) {
+        n = history.len - (try std.fmt.parseInt(usize, cmd.arguments.items[0], 10));
+        history = history[n..];
+    }
+
+    for (history, n..) |entry, idx| {
+        const result = try std.fmt.allocPrint(ctx.allocator, "    {d} {s}\n", .{idx, entry});
         defer ctx.allocator.free(result);
         try cmd.file_man_stdout.write(result);
     }
