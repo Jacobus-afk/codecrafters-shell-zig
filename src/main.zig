@@ -46,6 +46,8 @@ pub fn main(init: std.process.Init) !void {
         if (line == null) break;
         if (line[0] == '\x00') continue;
 
+        completions.addHistory(line);
+
         var lexer = try Lexer.init(&ctx, std.mem.span(line));
         defer lexer.deinit();
 

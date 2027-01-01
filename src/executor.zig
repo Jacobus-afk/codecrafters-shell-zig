@@ -68,15 +68,16 @@ pub fn run(
 
                 defer write_file.close(io);
 
-                // TODO: refactor to use a comptime StaticStringMap
+                // TODO: refactor to use a comptime StaticStringMap and same function signature
                 switch (cmd.builtin_kind) {
                     .exit => return .{ .control = .exit },
                     .echo => _ = try builtins.echo(cmd, write_file, is_last),
-                    .type => return builtins.type(lexer.ctx, cmd),
+                    .type => return builtins.typeCmd(lexer.ctx, cmd),
                     .pwd => return builtins.pwd(lexer.ctx),
                     .cd => return builtins.cd(lexer),
-                    .complete => return builtins.complete(lexer.ctx, completions, cmd),
+                    .complete => return builtins.complete(lexer.ctx, cmd, completions),
                     .jobs => return builtins.jobs_cmd(lexer.ctx, jobs),
+                    .history => return builtins.historyCmd(lexer.ctx, cmd, completions),
                     else => return .{ .control = .unknown },
                 }
 

@@ -38,6 +38,13 @@ pub const Completions = struct {
         };
     }
 
+    pub fn deinit(self: *Completions) void {
+        self.cmd_list.deinit();
+        self.registered.deinit();
+        self.arena.deinit();
+        self.callback_arena.deinit();
+    }
+
     // Can't register the callback in the struct init, because the value used inside there is a local
     // variable. There's only a pointer to the actual object available after it is returned
     pub fn register(self: *Completions) void {
@@ -45,6 +52,7 @@ pub const Completions = struct {
         self.registered = .init(arena_allocator);
         // lnoise.linenoiseSetMultiLine(1);
         lnoise.linenoiseSetCompletionCallback(callback, self);
+        _ = lnoise.linenoiseHistorySetMaxLen(420);
     }
 
     pub fn prompt(self: *Completions) [*c]u8 {
@@ -52,11 +60,25 @@ pub const Completions = struct {
         return lnoise.linenoise("$ ");
     }
 
-    pub fn deinit(self: *Completions) void {
-        self.cmd_list.deinit();
-        self.registered.deinit();
-        self.arena.deinit();
-        self.callback_arena.deinit();
+    pub fn addHistory(self: *Completions, line: [*c]u8) void {
+        _ = self;
+        _ = lnoise.linenoiseHistoryAdd(line);
+    }
+
+    pub fn getHistory(self: *Completions) ![][]u8 {
+        const arena_allocator = self.arena.allocator();
+        var history_list = std.ArrayList([]u8).empty;
+        var c_history: [*c][*c]u8 = undefined;
+        const len = lnoise.getHistory(&c_history);
+        const history = c_history[0..@intCast(len)];
+
+        for (history) |entry| {
+            // entry should be 0-terminated
+            const line: []u8 = std.mem.span(entry);
+            try history_list.append(arena_allocator, line);
+        }
+
+        return try history_list.toOwnedSlice(arena_allocator);
     }
 
     fn handleCompletableArguments(
@@ -190,7 +212,7 @@ fn callback(
     ls: [*c]lnoise.struct_linenoiseState,
     data: ?*anyopaque,
 ) callconv(.c) void {
-    const raw_input = std.mem.span(buf);
+    const raw_input: []const u8 = std.mem.span(buf);
     if (raw_input.len == 0) return;
 
     // std.debug.print("\r\nraw_input: *{s}*\r\n", .{raw_input});

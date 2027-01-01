@@ -11,13 +11,31 @@ const Completions = @import("completion.zig").Completions;
 const Lexer = @import("lexer.zig").Lexer;
 const Command = @import("parser.zig").Command;
 
+pub fn historyCmd(
+    ctx: *System,
+    cmd: *Command,
+    completions: *Completions,
+) !Loop {
+    const history = try completions.getHistory();
+    for (history, 0..) |entry, idx| {
+        const result = try std.fmt.allocPrint(ctx.allocator, "\t{d} {s}\n", .{idx, entry});
+        defer ctx.allocator.free(result);
+        try cmd.file_man_stdout.write(result);
+    }
+    return .{ .control = .handled };
+}
+
 pub fn jobs_cmd(ctx: *System, jobs: *Jobs) !Loop {
     try jobs.updateBackgroundJobs(ctx.stdout, null);
 
     return .{ .control = .handled };
 }
 
-pub fn complete(ctx: *System, completions: *Completions, cmd: *Command) !Loop {
+pub fn complete(
+    ctx: *System,
+    cmd: *Command,
+    completions: *Completions,
+) !Loop {
     if (cmd.arguments.items.len == 0) {
         return Loop{ .control = .handled };
     }
@@ -135,7 +153,7 @@ pub fn echo(
     return .{ .control = .handled };
 }
 
-pub fn @"type"(
+pub fn typeCmd(
     // lexer: *Lexer,
     ctx: *System,
     cmd: *Command,
@@ -172,3 +190,14 @@ pub fn @"type"(
         .control = .handled,
     };
 }
+
+// fn writeStdOut(
+//     cmd: *Command,
+//     stdout: std.Io.File,
+//     is_last: bool,
+// ) void {
+//     if (is_last)
+//         try cmd.file_man_stdout.write(cmd.args_string)
+//     else
+//         try stdout.writeStreamingAll(cmd.io, cmd.args_string);
+// }
