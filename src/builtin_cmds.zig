@@ -35,8 +35,15 @@ pub fn historyCmd(
                     if (args.len <= idx + 1) continue; // TODO: maybe error msg?
 
                     const path = args[idx + 1];
-
                     try completions.loadHistory(path);
+                    return .{ .control = .handled };
+                },
+
+                'w' => {
+                    if (args.len <= idx + 1) continue; // TODO: maybe error msg?
+
+                    const path = args[idx + 1];
+                    try completions.saveHistory(path);
                     return .{ .control = .handled };
                 },
 
