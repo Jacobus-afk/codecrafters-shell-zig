@@ -15,6 +15,7 @@ pub const Completions = struct {
     arena: std.heap.ArenaAllocator,
     // callback_arena gets reset on every callback
     callback_arena: std.heap.ArenaAllocator,
+    env_map: *std.process.Environ.Map,
     registered: std.StringHashMap([]const u8) = undefined,
 
     pub fn init(
@@ -36,6 +37,7 @@ pub const Completions = struct {
             .cmd_list = cmd_list,
             .arena = arena,
             .callback_arena = cb_arena,
+            .env_map = env_map,
         };
     }
 
@@ -48,12 +50,15 @@ pub const Completions = struct {
 
     // Can't register the callback in the struct init, because the value used inside there is a local
     // variable. There's only a pointer to the actual object available after it is returned
-    pub fn register(self: *Completions) void {
+    pub fn register(self: *Completions) !void {
         const arena_allocator = self.arena.allocator();
         self.registered = .init(arena_allocator);
         // lnoise.linenoiseSetMultiLine(1);
         lnoise.linenoiseSetCompletionCallback(callback, self);
         _ = lnoise.linenoiseHistorySetMaxLen(420);
+        if (self.env_map.get("HISTFILE")) |histfile| {
+            try self.loadHistory(histfile);
+        }
     }
 
     pub fn prompt(self: *Completions) [*c]u8 {

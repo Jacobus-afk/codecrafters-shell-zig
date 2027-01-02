@@ -35,7 +35,7 @@ pub fn main(init: std.process.Init) !void {
         ctx.allocator,
         ctx.env_map,
     );
-    completions.register();
+    try completions.register();
     defer completions.deinit();
 
     while (true) {
