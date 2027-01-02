@@ -18,18 +18,40 @@ pub fn historyCmd(
 ) !Loop {
     var arena = std.heap.ArenaAllocator.init(ctx.allocator);
     defer arena.deinit();
-    const allocator = arena.allocator();
-    var history = try completions.getHistory(allocator);
+
+    const arena_allocator = arena.allocator();
+
+    var history = try completions.getHistory(arena_allocator);
+    defer arena_allocator.free(history);
     var n: usize = 0;
 
-    if (cmd.arguments.items.len > 0) {
-        n = history.len - (try std.fmt.parseInt(usize, cmd.arguments.items[0], 10));
-        history = history[n..];
+    var idx: usize = 0;
+    const args = cmd.arguments.items;
+
+    while (idx < args.len) : (idx += 1) {
+        if (std.mem.startsWith(u8, args[idx], "-") and args[idx].len > 1) {
+            switch (args[idx][1]) {
+                'r' => {
+                    if (args.len <= idx + 1) continue; // TODO: maybe error msg?
+
+                    const path = args[idx + 1];
+
+                    try completions.loadHistory(path);
+                    return .{ .control = .handled };
+                },
+
+                else => continue,
+            }
+        } else if (std.fmt.parseInt(usize, cmd.arguments.items[0], 10) catch null) |num| {
+            n = history.len - num;
+            history = history[n..];
+        }
     }
 
-    for (history, n..) |entry, idx| {
-        const result = try std.fmt.allocPrint(ctx.allocator, "    {d} {s}\n", .{idx, entry});
-        defer ctx.allocator.free(result);
+    for (history, n..) |entry, i| {
+        const result = try std.fmt.allocPrint(arena_allocator, "    {d} {s}\n", .{ i, entry });
+        defer arena_allocator.free(result);
+
         try cmd.file_man_stdout.write(result);
     }
     return .{ .control = .handled };

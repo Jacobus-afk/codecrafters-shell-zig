@@ -13,6 +13,7 @@ pub const Completions = struct {
     io: std.Io,
     cmd_list: CommandList,
     arena: std.heap.ArenaAllocator,
+    // callback_arena gets reset on every callback
     callback_arena: std.heap.ArenaAllocator,
     registered: std.StringHashMap([]const u8) = undefined,
 
@@ -63,6 +64,15 @@ pub const Completions = struct {
     pub fn addHistory(self: *Completions, line: [*c]u8) void {
         _ = self;
         _ = lnoise.linenoiseHistoryAdd(line);
+    }
+
+    pub fn loadHistory(self: *Completions, path: []const u8) !void {
+        const arena_allocator = self.arena.allocator();
+        const pathz = try arena_allocator.dupeSentinel(u8, path, 0);
+        defer arena_allocator.free(pathz);
+
+        const resp = lnoise.linenoiseHistoryLoad(pathz.ptr);
+        if (resp != 0) return error.LoadHistoryError;
     }
 
     pub fn getHistory(self: *Completions, allocator: std.mem.Allocator) ![][]u8 {
