@@ -47,6 +47,14 @@ pub fn historyCmd(
                     return .{ .control = .handled };
                 },
 
+                'a' => {
+                    if (args.len <= idx + 1) continue; // TODO: maybe error msg?
+
+                    const path = args[idx + 1];
+                    try completions.appendHistory(path);
+                    return .{ .control = .handled };
+                },
+
                 else => continue,
             }
         } else if (std.fmt.parseInt(usize, cmd.arguments.items[0], 10) catch null) |num| {

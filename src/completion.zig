@@ -84,6 +84,15 @@ pub const Completions = struct {
         if (resp != 0) return error.LoadHistoryError;
     }
 
+    pub fn appendHistory(self: *Completions, path: []const u8) !void {
+        const arena_allocator = self.arena.allocator();
+        const pathz = try arena_allocator.dupeSentinel(u8, path, 0);
+        defer arena_allocator.free(pathz);
+
+        const resp = lnoise.linenoiseHistoryAppend(pathz.ptr);
+        if (resp != 0) return error.LoadHistoryError;
+    }
+
     pub fn getHistory(self: *Completions, allocator: std.mem.Allocator) ![][]u8 {
         _ = self;
         var history_list = std.ArrayList([]u8).empty;
