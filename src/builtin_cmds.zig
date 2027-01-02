@@ -11,6 +11,14 @@ const Completions = @import("completion.zig").Completions;
 const Lexer = @import("lexer.zig").Lexer;
 const Command = @import("parser.zig").Command;
 
+pub fn exitCmd(completions: *Completions) !Loop {
+        if (completions.env_map.get("HISTFILE")) |histfile| {
+            try completions.saveHistory(histfile);
+        }
+
+    return .{ .control = .exit };
+}
+
 pub fn historyCmd(
     ctx: *System,
     cmd: *Command,

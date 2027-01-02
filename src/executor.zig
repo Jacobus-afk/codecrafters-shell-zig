@@ -70,7 +70,7 @@ pub fn run(
 
                 // TODO: refactor to use a comptime StaticStringMap and same function signature
                 switch (cmd.builtin_kind) {
-                    .exit => return .{ .control = .exit },
+                    .exit => return builtins.exitCmd(completions),
                     .echo => _ = try builtins.echo(cmd, write_file, is_last),
                     .type => return builtins.typeCmd(lexer.ctx, cmd),
                     .pwd => return builtins.pwd(lexer.ctx),
